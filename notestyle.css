@@ -78,6 +78,29 @@
   --dark: #64748b;
   --darker: #334155;
 }
+:root.christmas {
+  --light: repeating-linear-gradient(
+    -45deg,
+    #d42426,
+    #d42426 20px,
+    #ffffff 20px,
+    #ffffff 40px
+  );
+  --dark: #e33445;
+  --darker: #91000e;
+}
+:root.snow {
+  --light: radial-gradient(circle, #ffffff 3px, transparent 4px) 0 0 / 30px 30px,
+    radial-gradient(circle, #ffffff 2px, transparent 3px) 15px 15px / 30px 30px,
+    #bae6fd;
+  --dark: #0284c7;
+  --darker: #0369a1;
+}
+:root.gingerbread {
+  --light: #c27838;
+  --dark: #9a5820;
+  --darker: #63340d;
+}
 
 body {
   background: var(--light);

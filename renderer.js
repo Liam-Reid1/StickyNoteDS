@@ -27,6 +27,9 @@ const availableColours = [
   "pink",
   "white",
   "grey",
+  "christmas",
+  "snow",
+  "gingerbread"
 ];
 
 const translucentWhite = "\x1b[38;2;128;128;128m";
