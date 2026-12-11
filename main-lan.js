@@ -14,13 +14,31 @@ const udpSocket = dgram.createSocket({ type: "udp4", reuseAddr: true });
 
 let mainWindow;
 let activeWindows = new Map();
+const moveTimeouts = new Map();
+const activeDrags = new Set();
+const programmaticMoves = new Set();
+const lastBroadcastTimes = new Map(); // Tracks throttle timing per note
+const DRAG_THROTTLE_MS = 40; // ~25 FPS smooth live updates
 let notesStore = new Map(); // In-memory store replacing the Supabase table
+let deletedNotes = new Map(); // Stores id -> timestamp of deletion
+
 
 // Check for a custom --profile=<name> argument
 const profileArg = process.argv.find((arg) => arg.startsWith("--profile="));
 if (profileArg) {
   const profileName = profileArg.split("=")[1];
   app.setPath("userData", path.join(app.getPath("temp"), `sticky-notes-${profileName}`));
+}
+
+const TOMBSTONE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+function pruneDeletedNotes() {
+  const cutoff = Date.now() - TOMBSTONE_TTL_MS;
+  for (const [id, deletedAt] of deletedNotes.entries()) {
+    if (deletedAt < cutoff) {
+      deletedNotes.delete(id);
+    }
+  }
 }
 
 function getLocalIPs() {
@@ -73,46 +91,86 @@ function initUDP() {
 
       switch (action) {
         case "INSERT":
+          // Ignore if we already know this note was deleted more recently
+          if ((deletedNotes.get(payload.id) || 0) >= (payload.lastUpdated || 0)) {
+            break;
+          }
+          deletedNotes.delete(payload.id);
           notesStore.set(payload.id, payload);
           syncData();
-          createNote(
-            payload.id,
-            payload.content,
-            payload.x_pos,
-            payload.y_pos,
-            payload.colour,
-            payload.type,
-            payload.canvas_json,
-          );
+          if (!activeWindows.has(payload.id)) {
+            createNote(
+              payload.id,
+              payload.content,
+              payload.x_pos,
+              payload.y_pos,
+              payload.colour,
+              payload.type,
+              payload.canvas_json
+            );
+          }
           break;
 
         case "DELETE":
           notesStore.delete(payload.id);
+          deletedNotes.set(payload.id, payload.deletedAt || Date.now());
           syncData();
           const winToDelete = activeWindows.get(payload.id);
-          if (winToDelete) winToDelete.close();
+          if (winToDelete && !winToDelete.isDestroyed()) winToDelete.close();
           break;
-
-        case "CLEAR":
-          // delete every note
+        
+        case "CLEAR": {
+          const clearedAt = payload.clearedAt || Date.now();
+          
+          // Record a deletion tombstone for every note being cleared so offline peers delete them too
+          notesStore.forEach((_, id) => {
+            deletedNotes.set(id, clearedAt);
+          });
           notesStore.clear();
           syncData();
           const allWindows = BrowserWindow.getAllWindows();
           allWindows.forEach((win) => {
-            if (typeof mainWindow !== "undefined" && win !== mainWindow) {
+            if (win && !win.isDestroyed() && win !== mainWindow) {
               win.close();
             }
           });
           break;
+        }
+
+        case "WIPE_TOMBSTONES":
+          deletedNotes.clear();
+          syncData();
+          break;
 
         case "UPDATE":
-          const existingNote = notesStore.get(payload.id) || {};
-          const updatedNote = { ...existingNote, ...payload };
+          // Prevent partial drag packets from creating a broken "ghost note" if the note was already deleted
+          if (!notesStore.has(payload.id)) {
+            break;
+          }
+
+          const existingNote = notesStore.get(payload.id);
+          if (payload.timestamp && existingNote.lastUpdated && payload.timestamp < existingNote.lastUpdated) {
+            break;
+          }
+
+          const updatedNote = {
+            ...existingNote,
+            ...payload,
+            lastUpdated: payload.timestamp || Date.now(),
+          };
           notesStore.set(payload.id, updatedNote);
-          syncData();
+
+          if (
+            payload.content !== undefined ||
+            payload.colour !== undefined ||
+            payload.canvas_json !== undefined ||
+            payload.isFinal
+          ) {
+            syncData();
+          }
 
           const winToUpdate = activeWindows.get(payload.id);
-          if (winToUpdate) {
+          if (winToUpdate && !winToUpdate.isDestroyed()) {
             if (
               payload.content !== undefined ||
               payload.colour !== undefined ||
@@ -120,19 +178,135 @@ function initUDP() {
             ) {
               winToUpdate.webContents.send("load-note-content", updatedNote);
             }
-            if (payload.x_pos !== undefined && payload.y_pos !== undefined) {
-              winToUpdate.setPosition(payload.x_pos, payload.y_pos);
-              winToUpdate.setSize(250, 250);
+            if (
+              payload.x_pos !== undefined &&
+              payload.y_pos !== undefined &&
+              !activeDrags.has(payload.id)
+            ) {
+              programmaticMoves.add(payload.id);
+              winToUpdate.setBounds({
+                x: Math.round(payload.x_pos),
+                y: Math.round(payload.y_pos),
+                width: 250,
+                height: 250,
+              });
             }
           }
           break;
 
         case "SYNC_REQUEST":
-          // Another peer ran 'grab' or just booted up; send them all our active notes
-          notesStore.forEach((note) => {
-            broadcastUDP("INSERT", note);
+          broadcastUDP("SYNC_RESPONSE", {
+            notes: Object.fromEntries(notesStore),
+            deletedNotes: Object.fromEntries(deletedNotes),
           });
           break;
+
+        case "SYNC_RESPONSE": {
+          const remoteNotes = payload.notes || {};
+          const remoteDeleted = payload.deletedNotes || {};
+          let localChanged = false;
+          let remoteNeedsUpdate = false;
+
+          // 1. Reconcile Deletions (Both Directions)
+          const allDeletedIds = new Set([
+            ...deletedNotes.keys(),
+            ...Object.keys(remoteDeleted),
+          ]);
+
+          allDeletedIds.forEach((id) => {
+            const localDeletedAt = deletedNotes.get(id) || 0;
+            const remoteDeletedAt = remoteDeleted[id] || 0;
+            const latestDeletedAt = Math.max(localDeletedAt, remoteDeletedAt);
+
+            if (remoteDeletedAt > localDeletedAt) {
+              deletedNotes.set(id, remoteDeletedAt);
+              localChanged = true;
+            } else if (localDeletedAt > remoteDeletedAt) {
+              remoteNeedsUpdate = true;
+            }
+
+            // Remove local note if a deletion is newer than our local note's lastUpdated
+            const localNote = notesStore.get(id);
+            if (localNote && latestDeletedAt >= (localNote.lastUpdated || 0)) {
+              notesStore.delete(id);
+              const win = activeWindows.get(id);
+              if (win && !win.isDestroyed()) win.close();
+              localChanged = true;
+            }
+
+            // Check if remote peer still has a note that should be deleted
+            const remoteNote = remoteNotes[id];
+            if (remoteNote && latestDeletedAt >= (remoteNote.lastUpdated || 0)) {
+              remoteNeedsUpdate = true;
+            }
+          });
+
+          // 2. Reconcile Active Notes (Both Directions)
+          const allNoteIds = new Set([
+            ...notesStore.keys(),
+            ...Object.keys(remoteNotes),
+          ]);
+
+          allNoteIds.forEach((id) => {
+            const localNote = notesStore.get(id);
+            const remoteNote = remoteNotes[id];
+            const latestDeletedAt = deletedNotes.get(id) || 0;
+
+            const localTime = localNote?.lastUpdated || 0;
+            const remoteTime = remoteNote?.lastUpdated || 0;
+
+            // Skip if this note was deleted more recently than both versions
+            if (latestDeletedAt >= localTime && latestDeletedAt >= remoteTime) {
+              return;
+            }
+
+            if (remoteNote && (!localNote || remoteTime > localTime)) {
+              // Remote has a newer version -> update our local store & UI
+              notesStore.set(id, remoteNote);
+              localChanged = true;
+
+              const win = activeWindows.get(id);
+              if (win && !win.isDestroyed()) {
+                win.webContents.send("load-note-content", remoteNote);
+                if (remoteNote.x_pos !== undefined && remoteNote.y_pos !== undefined) {
+                  programmaticMoves.add(id);
+                  win.setBounds({
+                    x: Math.round(remoteNote.x_pos),
+                    y: Math.round(remoteNote.y_pos),
+                    width: 250,
+                    height: 250,
+                  });
+                }
+              } else {
+                createNote(
+                  remoteNote.id,
+                  remoteNote.content,
+                  remoteNote.x_pos,
+                  remoteNote.y_pos,
+                  remoteNote.colour,
+                  remoteNote.type,
+                  remoteNote.canvas_json
+                );
+              }
+            } else if (localNote && (!remoteNote || localTime > remoteTime)) {
+              // We have a newer version (or a note remote doesn't have) -> push back!
+              remoteNeedsUpdate = true;
+            }
+          });
+
+          if (localChanged) {
+            syncData();
+          }
+
+          // If we held newer edits/deletions from while the other peer was offline, push them back
+          if (remoteNeedsUpdate) {
+            broadcastUDP("SYNC_RESPONSE", {
+              notes: Object.fromEntries(notesStore),
+              deletedNotes: Object.fromEntries(deletedNotes),
+            });
+          }
+          break;
+        }
       }
     } catch (err) {
       console.error("Failed to parse incoming UDP message:", err);
@@ -159,16 +333,52 @@ function initUDP() {
   });
 }
 
-function syncData() {
-  const jsonIn = JSON.stringify(Object.fromEntries(notesStore), null, 2);
-  // Write to a file
-  fs.writeFileSync("data.json", jsonIn, "utf8");
+function getDataPath() {
+  if (profileArg) {
+    return path.join(app.getPath("userData"), "data.json");
+  }
+  return path.join(__dirname, "data.json");
 }
+
+function syncData() {
+  pruneDeletedNotes();
+  const filePath = getDataPath();
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+
+  let fullData = { notes: {}, deletedNotes: {}, settings: {} };
+  if (fs.existsSync(filePath)) {
+    try {
+      fullData = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    } catch (e) {
+      console.error("Failed to parse existing data.json:", e);
+    }
+  }
+
+  fullData.notes = Object.fromEntries(notesStore);
+  fullData.deletedNotes = Object.fromEntries(deletedNotes);
+  fs.writeFileSync(filePath, JSON.stringify(fullData, null, 2), "utf8");
+}
+
 function pullData() {
-  const jsonOut = fs.readFileSync("data.json", "utf8");
-  notesStore = new Map(Object.entries(JSON.parse(jsonOut)));
+  const filePath = getDataPath();
+  if (!fs.existsSync(filePath)) return;
+
+  const fullData = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  notesStore = new Map(Object.entries(fullData.notes || {}));
+  deletedNotes = new Map(Object.entries(fullData.deletedNotes || {}));
+
   notesStore.forEach((row) => {
-    createNote(row.id, row.content, row.x_pos, row.y_pos, row.colour, row.type, row.canvas_json);
+    // Safety guard: never spawn a ghost note missing core fields
+    if (!row.id || row.x_pos === undefined || row.y_pos === undefined) return;
+    createNote(
+      row.id,
+      row.content,
+      row.x_pos,
+      row.y_pos,
+      row.colour,
+      row.type,
+      row.canvas_json
+    );
   });
 }
 
@@ -219,8 +429,12 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
   const win = new BrowserWindow({
     width: 250,
     height: 250,
-    x: x || 200,
-    y: y || 200,
+    minWidth: 250,
+    maxWidth: 250,
+    minHeight: 250,
+    maxHeight: 250,
+    x: x ?? 200,
+    y: y ?? 200,
     frame: false,
     skipTaskbar: true,
     alwaysOnTop: true,
@@ -236,39 +450,86 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
   activeWindows.set(id, win);
   win.setAlwaysOnTop(true, "screen-saver");
 
-  win.webContents.on("did-finish-load", () => {
-    win.webContents.send("load-note-content", {
+    win.webContents.on("did-finish-load", () => {
+    const latestNote = notesStore.get(id) || {
       id,
       content,
       colour,
       type,
       canvas_json,
-    });
+    };
+    win.webContents.send("load-note-content", latestNote);
   });
 
-  win.on("moved", () => {
-    const [x_pos, y_pos] = win.getPosition();
-    const note = notesStore.get(id);
-    if (note) {
-      note.x_pos = x_pos;
-      note.y_pos = y_pos;
-      notesStore.set(id, note);
-      syncData();
+  win.on("move", () => {
+    // Ignore moves triggered by incoming UDP packets
+    if (programmaticMoves.has(id)) {
+      programmaticMoves.delete(id);
+      return;
     }
-    broadcastUDP("UPDATE", { id, x_pos, y_pos });
-  });
 
-  win.on("resize", () => {
-    win.setContentSize(250, 250);
+    activeDrags.add(id);
+    const now = Date.now();
+    const lastSent = lastBroadcastTimes.get(id) || 0;
+
+    // Broadcast live position every 40ms while dragging
+    if (now - lastSent >= DRAG_THROTTLE_MS) {
+      lastBroadcastTimes.set(id, now);
+      const [x_pos, y_pos] = win.getPosition();
+      broadcastUDP("UPDATE", {
+        id,
+        x_pos,
+        y_pos,
+        timestamp: now,
+        isFinal: false,
+      });
+    }
+
+    // Save to disk & guarantee final resting position 250ms after drop
+    if (moveTimeouts.has(id)) {
+      clearTimeout(moveTimeouts.get(id));
+    }
+
+    const timeout = setTimeout(() => {
+      if (win.isDestroyed()) return;
+      const [finalX, finalY] = win.getPosition();
+      const finalTime = Date.now();
+
+      const existing = notesStore.get(id) || { id };
+      notesStore.set(id, { ...existing, x_pos: finalX, y_pos: finalY, lastUpdated: finalTime });
+      syncData();
+
+      broadcastUDP("UPDATE", {
+        id,
+        x_pos: finalX,
+        y_pos: finalY,
+        timestamp: finalTime,
+        isFinal: true,
+      });
+
+      activeDrags.delete(id);
+      moveTimeouts.delete(id);
+      lastBroadcastTimes.delete(id);
+    }, 250);
+
+    moveTimeouts.set(id, timeout);
   });
 
   win.on("closed", () => {
     activeWindows.delete(id);
+    activeDrags.delete(id);
+    programmaticMoves.delete(id);
+    lastBroadcastTimes.delete(id);
+    if (moveTimeouts.has(id)) {
+      clearTimeout(moveTimeouts.get(id));
+      moveTimeouts.delete(id);
+    }
   });
 }
 
 // Helper to spawn a note locally AND broadcast it to UDP peers
 function spawnAndBroadcastNote(data) {
+  const now = Date.now();
   const newNote = {
     id: crypto.randomUUID(),
     content: data.content,
@@ -277,10 +538,13 @@ function spawnAndBroadcastNote(data) {
     colour: data.colour,
     type: data.type,
     canvas_json: null,
+    lastUpdated: now,
   };
 
+  deletedNotes.delete(newNote.id);
   notesStore.set(newNote.id, newNote);
   syncData();
+
   createNote(
     newNote.id,
     newNote.content,
@@ -288,28 +552,41 @@ function spawnAndBroadcastNote(data) {
     newNote.y_pos,
     newNote.colour,
     newNote.type,
-    newNote.canvas_json,
+    newNote.canvas_json
   );
+
   broadcastUDP("INSERT", newNote);
   return newNote;
 }
 
-// Bridge note UI requests to local state + UDP broadcast
 ipcMain.handle("create-new-note", async (_, data) => {
-  spawnAndBroadcastNote(data);
+  return spawnAndBroadcastNote(data);
 });
 
 ipcMain.handle("close-and-delete-note", async (_, id) => {
+  const deletedAt = Date.now();
   notesStore.delete(id);
+  deletedNotes.set(id, deletedAt);
   syncData();
+
   const win = activeWindows.get(id);
-  if (win) win.close();
-  broadcastUDP("DELETE", { id });
+  if (win && !win.isDestroyed()) {
+    win.close();
+  }
+
+  broadcastUDP("DELETE", { id, deletedAt });
 });
 
 ipcMain.handle("update-note-content", async (event, data) => {
   try {
-    const updateData = { id: data.id, colour: data.colour };
+    const now = Date.now();
+    const updateData = {
+      id: data.id,
+      colour: data.colour,
+      timestamp: now,
+      lastUpdated: now,
+    };
+
     switch (data.type) {
       case 1:
         updateData.content = data.content;
@@ -335,8 +612,8 @@ ipcMain.handle("update-note-content", async (event, data) => {
 
 app.whenReady().then(() => {
   pullData();
-  initUDP();
   createWindow();
+  initUDP();
 
   ipcMain.on("execute-custom-command", async (event, command) => {
     console.log(`Command received: ${JSON.stringify(command)}`);
@@ -389,16 +666,29 @@ app.whenReady().then(() => {
         }
         case "clear": {
           // delete every note
+          const clearedAt = Date.now();
+          notesStore.forEach((_, id) => {
+            deletedNotes.set(id, clearedAt);
+          });
           notesStore.clear();
           syncData();
-          const allWindows = BrowserWindow.getAllWindows();
-          allWindows.forEach((win) => {
-            if (typeof mainWindow !== "undefined" && win !== mainWindow) {
+
+          BrowserWindow.getAllWindows().forEach((win) => {
+            if (win && !win.isDestroyed() && win !== mainWindow) {
               win.close();
             }
           });
-          broadcastUDP("CLEAR", {});
+
+          broadcastUDP("CLEAR", { clearedAt });
           event.reply("execute-custom-command-success", "Destroyed all notes.");
+          break;
+        }
+
+        case "wipe": {
+          deletedNotes.clear();
+          syncData();
+          broadcastUDP("WIPE_TOMBSTONES", {});
+          event.reply("execute-custom-command-success", "Wiped deleted note history.");
           break;
         }
 
@@ -415,9 +705,29 @@ app.whenReady().then(() => {
   });
 });
 
+app.on("before-quit", () => {
+  if (moveTimeouts.size > 0) {
+    moveTimeouts.forEach((timeout, id) => {
+      clearTimeout(timeout);
+      const win = activeWindows.get(id);
+      if (win && !win.isDestroyed()) {
+        const [x_pos, y_pos] = win.getPosition();
+        const existing = notesStore.get(id);
+        if (existing) {
+          notesStore.set(id, { ...existing, x_pos, y_pos, lastUpdated: Date.now() });
+        }
+      }
+    });
+    moveTimeouts.clear();
+    syncData();
+  }
+});
+
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {
-    udpSocket.close();
+    try {
+      udpSocket.close();
+    } catch (_) {}
     app.quit();
   }
 });
