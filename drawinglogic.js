@@ -2,7 +2,22 @@ const canvas = new fabric.Canvas("drawCanvas");
 
 canvas.isDrawingMode = true;
 canvas.freeDrawingBrush.width = 3;
-canvas.freeDrawingBrush.color = "#000000";
+function updateBrushColor() {
+  const textColor = getComputedStyle(document.documentElement)
+    .getPropertyValue('--text')
+    .trim();
+
+  canvas.freeDrawingBrush.color = textColor || '#141414';
+}
+updateBrushColor();
+const observer = new MutationObserver(() => {
+  updateBrushColor();
+});
+
+observer.observe(document.documentElement, {
+  attributes: true,
+  attributeFilter: ['class']
+});
 canvas.freeDrawingBrush.strokeLineCap = "round";
 
 let allStrokes = [];

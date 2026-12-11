@@ -1,4 +1,5 @@
 :root {
+  --text: #141414;
   --light: #fef68a;
   --dark: #eab308;
   --darker: #a16207;
@@ -97,9 +98,16 @@
   --darker: #0369a1;
 }
 :root.gingerbread {
+  --text: #c6c6c6;
   --light: #c27838;
   --dark: #9a5820;
   --darker: #63340d;
+}
+:root.neo {
+  --text: #00d535;
+  --light: #1e1e1e;
+  --dark: #00d535;
+  --darker: #00d535;
 }
 
 body {
@@ -162,6 +170,7 @@ body {
   transform: scale(0.9);
 }
 textarea {
+  color: var(--text);
   flex: 1;
   background: transparent;
   border: none;

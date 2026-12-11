@@ -10,7 +10,7 @@ const textTerminal = document.getElementById("textTerminal");
 const radioButtons = document.querySelectorAll('input[name="choice"]');
 const typeContainer = document.getElementById("typeContainer");
 
-const availableCommands = ["create", "grab", "hide", "help", "clear"];
+const availableCommands = ["create", "grab", "hide", "help", "clear", "wipe"];
 const availableColours = [
   "red",
   "coral",
@@ -29,7 +29,8 @@ const availableColours = [
   "grey",
   "christmas",
   "snow",
-  "gingerbread"
+  "gingerbread",
+  "neo"
 ];
 
 const translucentWhite = "\x1b[38;2;128;128;128m";
