@@ -333,37 +333,65 @@ function initUDP() {
   });
 }
 
+const DEFAULT_DATA = { notes: {}, deletedNotes: {}, colours: [] };
+
 function getDataPath() {
-  if (profileArg) {
-    return path.join(app.getPath("userData"), "data.json");
+  return profileArg
+    ? path.join(app.getPath('userData'), 'data.json')
+    : path.join(__dirname, 'data.json');
+}
+
+function readDataFile() {
+  const filePath = getDataPath();
+  if (!fs.existsSync(filePath)) return { ...DEFAULT_DATA };
+
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return { ...DEFAULT_DATA, ...parsed };
+  } catch (err) {
+    console.error('Failed to read or parse data.json:', err);
+    return { ...DEFAULT_DATA };
   }
-  return path.join(__dirname, "data.json");
+}
+
+function writeDataFile(data) {
+  const filePath = getDataPath();
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
+}
+
+function pullColours() {
+  const fullData = readDataFile();
+  return Array.isArray(fullData.colours) ? fullData.colours : [];
+}
+
+function pushColours(colour) {
+  const fullData = readDataFile();
+  const colours = Array.isArray(fullData.colours) ? fullData.colours : [];
+
+  fullData.colours = [colour, ...colours.filter((c) => c !== colour)].slice(0, 4);
+  writeDataFile(fullData);
+}
+
+function clearColours() {
+  if (!fs.existsSync(getDataPath())) return;
+
+  const fullData = readDataFile();
+  fullData.colours = [];
+  writeDataFile(fullData);
 }
 
 function syncData() {
   pruneDeletedNotes();
-  const filePath = getDataPath();
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-
-  let fullData = { notes: {}, deletedNotes: {}, settings: {} };
-  if (fs.existsSync(filePath)) {
-    try {
-      fullData = JSON.parse(fs.readFileSync(filePath, "utf8"));
-    } catch (e) {
-      console.error("Failed to parse existing data.json:", e);
-    }
-  }
+  const fullData = readDataFile();
 
   fullData.notes = Object.fromEntries(notesStore);
   fullData.deletedNotes = Object.fromEntries(deletedNotes);
-  fs.writeFileSync(filePath, JSON.stringify(fullData, null, 2), "utf8");
+  writeDataFile(fullData);
 }
 
 function pullData() {
-  const filePath = getDataPath();
-  if (!fs.existsSync(filePath)) return;
-
-  const fullData = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  const fullData = readDataFile();
   notesStore = new Map(Object.entries(fullData.notes || {}));
   deletedNotes = new Map(Object.entries(fullData.deletedNotes || {}));
 
@@ -450,7 +478,8 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
   activeWindows.set(id, win);
   win.setAlwaysOnTop(true, "screen-saver");
 
-    win.webContents.on("did-finish-load", () => {
+  pushColours(colour);
+  win.webContents.on("did-finish-load", () => {
     const latestNote = notesStore.get(id) || {
       id,
       content,
@@ -459,6 +488,8 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
       canvas_json,
     };
     win.webContents.send("load-note-content", latestNote);
+    const colours = pullColours();
+    win.webContents.send("load-colour-choice", colours);
   });
 
   win.on("move", () => {
@@ -687,8 +718,9 @@ app.whenReady().then(() => {
         case "wipe": {
           deletedNotes.clear();
           syncData();
+          clearColours();
           broadcastUDP("WIPE_TOMBSTONES", {});
-          event.reply("execute-custom-command-success", "Wiped deleted note history.");
+          event.reply("execute-custom-command-success", "Wiped note history.");
           break;
         }
 

@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, screen } = require("electron");
 const path = require("path");
 const { createClient } = require("@supabase/supabase-js");
 const crypto = require("crypto");
+const fs = require("node:fs");
 const CLIENT_ID = crypto.randomUUID(); // unique per running Electron instance
 
 // posting env is bad
@@ -10,6 +11,60 @@ require("dotenv").config({
     ? path.join(process.resourcesPath, ".env")
     : path.resolve(process.cwd(), ".env"),
 });
+
+const profileArg = process.argv.find((arg) => arg.startsWith("--profile="));
+if (profileArg) {
+  const profileName = profileArg.split("=")[1];
+  app.setPath("userData", path.join(app.getPath("temp"), `sticky-notes-${profileName}`));
+}
+
+const DEFAULT_DATA = { notes: {}, deletedNotes: {}, colours: [] };
+
+function getDataPath() {
+  return profileArg
+    ? path.join(app.getPath('userData'), 'data.json')
+    : path.join(__dirname, 'data.json');
+}
+
+function readDataFile() {
+  const filePath = getDataPath();
+  if (!fs.existsSync(filePath)) return { ...DEFAULT_DATA };
+
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return { ...DEFAULT_DATA, ...parsed };
+  } catch (err) {
+    console.error('Failed to read or parse data.json:', err);
+    return { ...DEFAULT_DATA };
+  }
+}
+
+function writeDataFile(data) {
+  const filePath = getDataPath();
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
+}
+
+function pullColours() {
+  const fullData = readDataFile();
+  return Array.isArray(fullData.colours) ? fullData.colours : [];
+}
+
+function pushColours(colour) {
+  const fullData = readDataFile();
+  const colours = Array.isArray(fullData.colours) ? fullData.colours : [];
+
+  fullData.colours = [colour, ...colours.filter((c) => c !== colour)].slice(0, 4);
+  writeDataFile(fullData);
+}
+
+function clearColours() {
+  if (!fs.existsSync(getDataPath())) return;
+
+  const fullData = readDataFile();
+  fullData.colours = [];
+  writeDataFile(fullData);
+}
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 
@@ -89,6 +144,7 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
   activeWindows.set(id, win);
   win.setAlwaysOnTop(true, "screen-saver");
 
+  pushColours(colour);
   win.webContents.on("did-finish-load", () => {
     win.webContents.send("load-note-content", {
       id,
@@ -97,6 +153,8 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
       type,
       canvas_json,
     });
+    const colours = pullColours();
+    win.webContents.send("load-colour-choice", colours);
   });
 
   win.on("move", () => {
@@ -328,6 +386,11 @@ app.whenReady().then(() => {
           const { error } = await supabase.from("notes").delete().not("id", "is", null);
           if (error) throw error;
           event.reply("execute-custom-command-success", "Destroyed all notes.");
+          break;
+        }
+        case "wipe": {
+          clearColours();
+          event.reply("execute-custom-command-success", "Wiped note history.");
           break;
         }
 

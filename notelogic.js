@@ -76,12 +76,13 @@ document.getElementById("addBtn").addEventListener("click", (e) => {
 addColour.forEach((button) => {
   // fix this to be variable depending on the base note
   button.addEventListener("click", (e) => {
+    const selectedColor = availableColours.find(color => e.target.classList.contains(color));
     switch (type) {
       case 1:
-        createTextNote(e.target.id);
+        createTextNote(selectedColor);
         break;
       case 2:
-        createDrawNote(e.target.id);
+        createDrawNote(selectedColor);
         break;
     }
   });
@@ -107,7 +108,14 @@ document.getElementById("textBtn").addEventListener("click", (e) => {
 textColour.forEach((button) => {
   // creates text note with defined colour
   button.addEventListener("click", (e) => {
-    createTextNote(e.target.id);
+    const selectedColor = availableColours.find(color => e.target.classList.contains(color));
+
+    if (selectedColor) {
+      createTextNote(selectedColor);
+    }
+    else {
+      createTextNote(colour);
+    }
   });
 });
 
@@ -138,7 +146,14 @@ document.getElementById("drawBtn").addEventListener("click", (e) => {
 drawColour.forEach((button) => {
   // creates text note with defined colour
   button.addEventListener("click", (e) => {
-    createDrawNote(e.target.id);
+    const selectedColor = availableColours.find(color => e.target.classList.contains(color));
+
+    if (selectedColor) {
+      createDrawNote(selectedColor);
+    }
+    else {
+      createDrawNote(colour);
+    }
   });
 });
 
@@ -159,7 +174,14 @@ document.getElementById("paintBtn").addEventListener("click", (e) => {
 paintColour.forEach((button) => {
   // creates text note with defined colour
   button.addEventListener("click", (e) => {
-    updateNoteColour(e.target.id);
+    const selectedColor = availableColours.find(color => e.target.classList.contains(color));
+
+    if (selectedColor) {
+      updateNoteColour(selectedColor);
+    }
+    else {
+      updateNoteColour(colour);
+    }
     closeOverlay();
   });
 });
