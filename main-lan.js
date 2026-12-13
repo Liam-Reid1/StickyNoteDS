@@ -641,6 +641,18 @@ ipcMain.handle("update-note-content", async (event, data) => {
   }
 });
 
+function getNoteColour(win, payload = {}) {
+  return new Promise((resolve) => {
+    // Listen once for the response from the renderer
+    ipcMain.once('frontend-data-response', (_event, data) => {
+      resolve(data);
+    });
+
+    // Ask the renderer for the data
+    win.webContents.send('request-frontend-data', payload);
+  });
+}
+
 app.whenReady().then(() => {
   pullData();
   createWindow();
@@ -660,7 +672,7 @@ app.whenReady().then(() => {
         case "create": {
           const note = spawnAndBroadcastNote({
             content: command.text,
-            colour: command.colour,
+            colour: command.colour || "yellow",
             type: parseInt(command.type, 10),
           });
           console.log("Note created successfully:", note);
@@ -714,7 +726,45 @@ app.whenReady().then(() => {
           event.reply("execute-custom-command-success", "Destroyed all notes.");
           break;
         }
+        case 'delete': {
+          const allWindows = BrowserWindow.getAllWindows();
+          let deleted = false;
+          const noteWindows = [];
 
+          for (const win of allWindows) {
+            if (win && !win.isDestroyed() && win !== mainWindow) {
+              const data = await getNoteColour(win);
+
+              if (command.colour && command.colour === data.colour) {
+                deleted = true;
+                deletedNotes.set(data.id, Date.now());
+                notesStore.delete(data.id);
+                win.close();
+              } else {
+                // Keep track of valid note windows in case we need the fallback
+                noteWindows.push({ win, data });
+              }
+            }
+          }
+
+          if (deleted) {
+            syncData();
+            event.reply('execute-custom-command-success', `Deleted notes matching colour: ${command.colour}`);
+          } else if (noteWindows.length > 0) {
+            noteWindows.sort((a, b) => (b.data.updatedAt || b.data.createdAt || 0) - (a.data.updatedAt || a.data.createdAt || 0));
+            
+            const mostRecent = noteWindows[0];
+            deletedNotes.set(mostRecent.data.id, Date.now());
+            notesStore.delete(mostRecent.data.id);
+            mostRecent.win.close();
+
+            syncData();
+            event.reply('execute-custom-command-success', 'Deleted the most recent note.');
+          } else {
+            event.reply('execute-custom-command-error', 'No open notes found to delete.');
+          }
+          break;
+        }
         case "wipe": {
           deletedNotes.clear();
           syncData();

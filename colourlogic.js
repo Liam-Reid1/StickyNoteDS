@@ -17,7 +17,8 @@ const availableColours = [
   "christmas",
   "snow",
   "gingerbread",
-  "neo"
+  "neo",
+  "velvet"
 ];
 
 const defaultColours = ['green', 'cyan', 'pink', 'yellow'];
@@ -49,4 +50,15 @@ window.electronAPI.onLoadColour((data) => {
       }
     });
   });
+});
+
+window.electronAPI.onRequestColour(async (requestPayload) => {
+  console.log('Backend requested data with params:', requestPayload);
+  
+  const dataToReturn = {
+    id: currentNoteId,
+    colour: colour
+  };
+
+  return dataToReturn;
 });

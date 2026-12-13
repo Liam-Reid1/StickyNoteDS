@@ -279,6 +279,7 @@ ipcMain.handle("create-new-note", async (_, data) => {
 });
 
 ipcMain.handle("close-and-delete-note", async (_, id) => {
+  console.log("jere", id);
   try {
     const { error } = await supabase.from("notes").delete().eq("id", id);
     if (error) throw formatSupabaseError(error);
@@ -315,6 +316,18 @@ ipcMain.handle("update-note-content", async (event, data) => {
   }
 });
 
+function getNoteColour(win, payload = {}) {
+  return new Promise((resolve) => {
+    // Listen once for the response from the renderer
+    ipcMain.once('frontend-data-response', (_event, data) => {
+      resolve(data);
+    });
+
+    // Ask the renderer for the data
+    win.webContents.send('request-frontend-data', payload);
+  });
+}
+
 app.whenReady().then(() => {
   initSupabaseRealtime();
   createWindow();
@@ -338,7 +351,7 @@ app.whenReady().then(() => {
           // Check flags or fall back to defaults
           const type = parseInt(command.type, 10);
           const noteText = command.text;
-          const colour = command.colour;
+          const colour = command.colour || "yellow";
           const { data, error } = await supabase.from("notes").insert([
             {
               content: noteText,
@@ -386,6 +399,61 @@ app.whenReady().then(() => {
           const { error } = await supabase.from("notes").delete().not("id", "is", null);
           if (error) throw error;
           event.reply("execute-custom-command-success", "Destroyed all notes.");
+          break;
+        }
+        case 'delete': {
+          const allWindows = BrowserWindow.getAllWindows();
+          let deleted = false;
+          for (const win of allWindows) {
+            if (win && !win.isDestroyed() && win !== mainWindow) {
+              const data = await getNoteColour(win);
+
+              if (command.colour === data.colour) {
+                deleted = true;
+                const { error } = await supabase.from("notes").delete().eq("id", data.id);
+                if (error) throw error;
+                win.close();
+              }
+            }
+          }
+          if (deleted) {
+            event.reply('execute-custom-command-success', `Deleted notes matching colour: ${command.colour}`);
+          }
+          else {
+            // Fetch the most recently created note from Supabase
+            const { data: recentNotes, error: fetchError } = await supabase
+              .from("notes")
+              .select("id")
+              .order("created_at", { ascending: false })
+              .limit(1);
+
+            if (fetchError) throw fetchError;
+
+            if (recentNotes && recentNotes.length > 0) {
+              const mostRecentId = recentNotes[0].id;
+
+              // Delete it from the database
+              const { error: deleteError } = await supabase
+                .from("notes")
+                .delete()
+                .eq("id", mostRecentId);
+
+              if (deleteError) throw deleteError;
+
+              // Find and close the corresponding window if it is open
+              for (const win of allWindows) {
+                if (win && !win.isDestroyed() && win !== mainWindow) {
+                  const winData = await getNoteColour(win);
+                  if (winData.id === mostRecentId) {
+                    win.close();
+                    break;
+                  }
+                }
+              }
+
+              event.reply('execute-custom-command-success', 'Deleted the most recent note.');
+            }
+          }
           break;
         }
         case "wipe": {

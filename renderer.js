@@ -10,7 +10,7 @@ const textTerminal = document.getElementById("textTerminal");
 const radioButtons = document.querySelectorAll('input[name="choice"]');
 const typeContainer = document.getElementById("typeContainer");
 
-const availableCommands = ["create", "grab", "hide", "help", "clear", "wipe"];
+const availableCommands = ["create", "grab", "hide", "help", "clear", "wipe", "delete"];
 const availableColours = [
   "red",
   "coral",
@@ -30,7 +30,8 @@ const availableColours = [
   "christmas",
   "snow",
   "gingerbread",
-  "neo"
+  "neo",
+  "velvet"
 ];
 
 const translucentWhite = "\x1b[38;2;128;128;128m";
@@ -268,7 +269,7 @@ const colourTerminalInstance = createTerminal(document.getElementById("colourTer
   maxLength: 11,
   suggestions: availableColours,
   onInput: (val) => {
-    fullCommand.colour = val || "yellow";
+    fullCommand.colour = val || null;
   },
   onEnter: handleGlobalEnter,
   onUp: () => moveFocus(colourTerm, -1),
@@ -304,6 +305,9 @@ function checkCommand(currentCommand = getCommandBuffer()) {
     } else {
       textTerminal.classList.remove("visible");
     }
+  } else if (currentCommand.trim() === "delete") {
+    colourTerminal.classList.add("visible");
+    colourFitAddon.fit();
   } else {
     typeContainer.classList.remove("visible");
     colourTerminal.classList.remove("visible");

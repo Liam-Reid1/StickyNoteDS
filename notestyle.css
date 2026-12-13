@@ -173,6 +173,15 @@
 .neo {
   background: #1e1e1e;
 }
+:root.velvet {
+  --text: #D4AF37;
+  --light: #750851;
+  --dark: #D4AF37;
+  --darker: #B59410;
+}
+.velvet {
+  background: #750851;
+}
 
 body {
   background: var(--light);
