@@ -355,18 +355,6 @@ ipcMain.handle("update-note-content", async (event, data) => {
   }
 });
 
-function getNoteColour(win, payload = {}) {
-  return new Promise((resolve) => {
-    // Listen once for the response from the renderer
-    ipcMain.once('frontend-data-response', (_event, data) => {
-      resolve(data);
-    });
-
-    // Ask the renderer for the data
-    win.webContents.send('request-frontend-data', payload);
-  });
-}
-
 app.whenReady().then(() => {
   initSupabaseRealtime();
   createWindow();
@@ -438,60 +426,61 @@ app.whenReady().then(() => {
           break;
         }
         case 'delete': {
-          const allWindows = BrowserWindow.getAllWindows();
-          let deleted = false;
-          for (const win of allWindows) {
-            if (win && !win.isDestroyed() && win !== mainWindow) {
-              const data = await getNoteColour(win);
-
-              if (command.colour === data.colour) {
-                deleted = true;
-                const { error } = await supabase.from("notes").delete().eq("id", data.id);
-                if (error) throw error;
-                win.close();
-              }
-            }
-          }
-          if (deleted) {
-            event.reply('execute-custom-command-success', `Deleted notes matching colour: ${command.colour}`);
-          }
-          else {
-            // Fetch the most recently created note from Supabase
-            const { data: recentNotes, error: fetchError } = await supabase
+          if (command.colour) {
+            // Delete all notes matching the colour directly in Supabase and return their IDs
+            const { data: deletedNotes, error } = await supabase
               .from("notes")
-              .select("id")
-              .order("created_at", { ascending: false })
-              .limit(1);
+              .delete()
+              .eq("colour", command.colour)
+              .select("id");
 
-            if (fetchError) throw fetchError;
+            if (error) throw error;
 
-            if (recentNotes && recentNotes.length > 0) {
-              const mostRecentId = recentNotes[0].id;
-
-              // Delete it from the database
-              const { error: deleteError } = await supabase
-                .from("notes")
-                .delete()
-                .eq("id", mostRecentId);
-
-              if (deleteError) throw deleteError;
-
-              // Find and close the corresponding window if it is open
-              for (const win of allWindows) {
-                if (win && !win.isDestroyed() && win !== mainWindow) {
-                  const winData = await getNoteColour(win);
-                  if (winData.id === mostRecentId) {
-                    win.close();
-                    break;
-                  }
+            if (deletedNotes && deletedNotes.length > 0) {
+              // Close the corresponding windows if you track them in activeWindows
+              deletedNotes.forEach(({ id }) => {
+                const win = activeWindows?.get(id);
+                if (win && !win.isDestroyed()) {
+                  win.close();
                 }
-              }
+              });
 
-              event.reply('execute-custom-command-success', 'Deleted the most recent note.');
+              event.reply('execute-custom-command-success', `Deleted notes matching colour: ${command.colour}`);
+              break;
             }
+          }
+
+          // Fallback: Fetch the most recently created note from Supabase
+          const { data: recentNotes, error: fetchError } = await supabase
+            .from("notes")
+            .select("id")
+            .order("created_at", { ascending: false })
+            .limit(1);
+
+          if (fetchError) throw fetchError;
+
+          if (recentNotes && recentNotes.length > 0) {
+            const mostRecentId = recentNotes[0].id;
+
+            const { error: deleteError } = await supabase
+              .from("notes")
+              .delete()
+              .eq("id", mostRecentId);
+
+            if (deleteError) throw deleteError;
+
+            const win = activeWindows?.get(mostRecentId);
+            if (win && !win.isDestroyed()) {
+              win.close();
+            }
+
+            event.reply('execute-custom-command-success', 'Deleted the most recent note.');
+          } else {
+            event.reply('execute-custom-command-error', 'No notes found to delete.');
           }
           break;
         }
+        
         case "wipe": {
           clearColours();
           event.reply("execute-custom-command-success", "Wiped note history.");

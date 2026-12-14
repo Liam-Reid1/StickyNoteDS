@@ -682,18 +682,6 @@ ipcMain.handle("update-note-content", async (event, data) => {
   }
 });
 
-function getNoteColour(win, payload = {}) {
-  return new Promise((resolve) => {
-    // Listen once for the response from the renderer
-    ipcMain.once('frontend-data-response', (_event, data) => {
-      resolve(data);
-    });
-
-    // Ask the renderer for the data
-    win.webContents.send('request-frontend-data', payload);
-  });
-}
-
 app.whenReady().then(() => {
   pullData();
   createWindow();
@@ -742,7 +730,7 @@ app.whenReady().then(() => {
               win.close();
             }
           });
-          event.reply("execute-custom-command-success", "Hidden non-main windows.");
+          event.reply("execute-custom-command-success", "Hidden all notes.");
           break;
         }
         case "clear": {
@@ -764,45 +752,62 @@ app.whenReady().then(() => {
           event.reply("execute-custom-command-success", "Destroyed all notes.");
           break;
         }
-        case 'delete': {
-          const allWindows = BrowserWindow.getAllWindows();
+        case "delete": {
+          const now = Date.now();
           let deleted = false;
-          const noteWindows = [];
+          const remainingNotes = [];
 
-          for (const win of allWindows) {
-            if (win && !win.isDestroyed() && win !== mainWindow) {
-              const data = await getNoteColour(win);
+          notesStore.forEach((note, id) => {
+            if (command.colour && note.colour === command.colour) {
+              deleted = true;
+              deletedNotes.set(id, now);
+              notesStore.delete(id);
 
-              if (command.colour && command.colour === data.colour) {
-                deleted = true;
-                deletedNotes.set(data.id, Date.now());
-                notesStore.delete(data.id);
+              const win = activeWindows.get(id);
+              if (win && !win.isDestroyed()) {
                 win.close();
-              } else {
-                // Keep track of valid note windows in case we need the fallback
-                noteWindows.push({ win, data });
               }
+              broadcastUDP("DELETE", { id, deletedAt: now });
+            } else {
+              remainingNotes.push({ id, ...note });
             }
-          }
+          });
 
           if (deleted) {
             syncData();
-            event.reply('execute-custom-command-success', `Deleted notes matching colour: ${command.colour}`);
-          } else if (noteWindows.length > 0) {
-            noteWindows.sort((a, b) => (b.data.updatedAt || b.data.createdAt || 0) - (a.data.updatedAt || a.data.createdAt || 0));
-            
-            const mostRecent = noteWindows[0];
-            deletedNotes.set(mostRecent.data.id, Date.now());
-            notesStore.delete(mostRecent.data.id);
-            mostRecent.win.close();
+            event.reply(
+              "execute-custom-command-success",
+              `Deleted notes matching colour: ${command.colour}`
+            );
+          } else if (remainingNotes.length > 0) {
+            // Fallback: delete the most recently updated/created note
+            remainingNotes.sort(
+              (a, b) =>
+                (b.lastUpdated || b.timestamp || b.createdAt || 0) -
+                (a.lastUpdated || a.timestamp || a.createdAt || 0)
+            );
+
+            const mostRecent = remainingNotes[0];
+            deletedNotes.set(mostRecent.id, now);
+            notesStore.delete(mostRecent.id);
+
+            const win = activeWindows.get(mostRecent.id);
+            if (win && !win.isDestroyed()) {
+              win.close();
+            }
+            broadcastUDP("DELETE", { id: mostRecent.id, deletedAt: now });
 
             syncData();
-            event.reply('execute-custom-command-success', 'Deleted the most recent note.');
+            event.reply(
+              "execute-custom-command-success",
+              "Deleted the most recent note."
+            );
           } else {
-            event.reply('execute-custom-command-error', 'No open notes found to delete.');
+            event.reply("execute-custom-command-error", "No notes found to delete.");
           }
           break;
         }
+
         case "wipe": {
           deletedNotes.clear();
           syncData();
@@ -811,7 +816,7 @@ app.whenReady().then(() => {
           event.reply("execute-custom-command-success", "Wiped note history.");
           break;
         }
-        
+
         case "center": {
           const allWindows = BrowserWindow.getAllWindows();
           allWindows.forEach((win) => {
@@ -820,7 +825,7 @@ app.whenReady().then(() => {
 
             }
           });
-          event.reply("execute-custom-command-success", "Hidden non-main windows.");
+          event.reply("execute-custom-command-success", "Centered all notes.");
           break;
         }
 

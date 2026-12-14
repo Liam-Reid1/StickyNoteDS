@@ -15,11 +15,5 @@ contextBridge.exposeInMainWorld('electronAPI', {
     onLoadColour: (callback) => {
         ipcRenderer.removeAllListeners('load-colour-choice');
         ipcRenderer.on('load-colour-choice', (event, data) => callback(data));
-    },
-    onRequestColour: (callback) => {
-        ipcRenderer.on('request-frontend-data', async (_event, requestPayload) => {
-        const responseData = await callback(requestPayload);
-        ipcRenderer.send('frontend-data-response', responseData);
-        });
     }
 });
