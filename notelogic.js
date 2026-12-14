@@ -76,7 +76,7 @@ document.getElementById("addBtn").addEventListener("click", (e) => {
 addColour.forEach((button) => {
   // fix this to be variable depending on the base note
   button.addEventListener("click", (e) => {
-    const selectedColor = availableColours.find(color => e.target.classList.contains(color));
+    const selectedColor = [...e.target.classList].find(cls => availableColours.has(cls));
     switch (type) {
       case 1:
         createTextNote(selectedColor);
@@ -108,7 +108,7 @@ document.getElementById("textBtn").addEventListener("click", (e) => {
 textColour.forEach((button) => {
   // creates text note with defined colour
   button.addEventListener("click", (e) => {
-    const selectedColor = availableColours.find(color => e.target.classList.contains(color));
+    const selectedColor = [...e.target.classList].find(cls => availableColours.has(cls));
 
     if (selectedColor) {
       createTextNote(selectedColor);
@@ -146,7 +146,7 @@ document.getElementById("drawBtn").addEventListener("click", (e) => {
 drawColour.forEach((button) => {
   // creates text note with defined colour
   button.addEventListener("click", (e) => {
-    const selectedColor = availableColours.find(color => e.target.classList.contains(color));
+    const selectedColor = [...e.target.classList].find(cls => availableColours.has(cls));
 
     if (selectedColor) {
       createDrawNote(selectedColor);
@@ -174,7 +174,7 @@ document.getElementById("paintBtn").addEventListener("click", (e) => {
 paintColour.forEach((button) => {
   // creates text note with defined colour
   button.addEventListener("click", (e) => {
-    const selectedColor = availableColours.find(color => e.target.classList.contains(color));
+    const selectedColor = [...e.target.classList].find(cls => availableColours.has(cls));
 
     if (selectedColor) {
       updateNoteColour(selectedColor);

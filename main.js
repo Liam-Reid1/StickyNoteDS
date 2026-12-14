@@ -499,6 +499,32 @@ app.whenReady().then(() => {
           break;
         }
 
+        case "recolour": {
+          if (command.colour) {
+            const { data: updatedNotes, error } = await supabase
+              .from("notes")
+              .update({ colour: command.colour, updated_by: CLIENT_ID })
+              .not("id", "is", null) 
+              .select();
+
+            if (error) throw error;
+
+            if (updatedNotes && updatedNotes.length > 0) {
+              updatedNotes.forEach((updatedNote) => {
+                const win = activeWindows?.get(updatedNote.id);
+                if (win && !win.isDestroyed()) {
+                  win.webContents.send("load-note-content", updatedNote);
+                }
+              });
+            }
+
+            event.reply("execute-custom-command-success", `Recoloured all notes to ${command.colour}.`);
+          } else {
+            event.reply("execute-custom-command-error", "No colour provided.");
+          }
+          break;
+        }
+        
         default: {
           console.log(`Unknown command: ${baseCommand}`);
           event.reply("execute-custom-command-error", `Unknown command: ${baseCommand}`);

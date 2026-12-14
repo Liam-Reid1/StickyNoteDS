@@ -92,7 +92,7 @@ function initUDP() {
       switch (action) {
         case "INSERT":
           // Ignore if we already know this note was deleted more recently
-          if ((deletedNotes.get(payload.id) || 0) >= (payload.lastUpdated || 0)) {
+          if ((deletedNotes.get(payload.id) || 0) >= (payload.timestamp || 0)) {
             break;
           }
           deletedNotes.delete(payload.id);
@@ -149,14 +149,14 @@ function initUDP() {
           }
 
           const existingNote = notesStore.get(payload.id);
-          if (payload.timestamp && existingNote.lastUpdated && payload.timestamp < existingNote.lastUpdated) {
+          if (payload.timestamp && existingNote.timestamp && payload.timestamp < existingNote.timestamp) {
             break;
           }
 
           const updatedNote = {
             ...existingNote,
             ...payload,
-            lastUpdated: payload.timestamp || Date.now(),
+            timestamp: payload.timestamp || Date.now(),
           };
           notesStore.set(payload.id, updatedNote);
 
@@ -225,9 +225,9 @@ function initUDP() {
               remoteNeedsUpdate = true;
             }
 
-            // Remove local note if a deletion is newer than our local note's lastUpdated
+            // Remove local note if a deletion is newer than our local note's timestamp
             const localNote = notesStore.get(id);
-            if (localNote && latestDeletedAt >= (localNote.lastUpdated || 0)) {
+            if (localNote && latestDeletedAt >= (localNote.timestamp || 0)) {
               notesStore.delete(id);
               const win = activeWindows.get(id);
               if (win && !win.isDestroyed()) win.close();
@@ -236,7 +236,7 @@ function initUDP() {
 
             // Check if remote peer still has a note that should be deleted
             const remoteNote = remoteNotes[id];
-            if (remoteNote && latestDeletedAt >= (remoteNote.lastUpdated || 0)) {
+            if (remoteNote && latestDeletedAt >= (remoteNote.timestamp || 0)) {
               remoteNeedsUpdate = true;
             }
           });
@@ -252,8 +252,8 @@ function initUDP() {
             const remoteNote = remoteNotes[id];
             const latestDeletedAt = deletedNotes.get(id) || 0;
 
-            const localTime = localNote?.lastUpdated || 0;
-            const remoteTime = remoteNote?.lastUpdated || 0;
+            const localTime = localNote?.timestamp || 0;
+            const remoteTime = remoteNote?.timestamp || 0;
 
             // Skip if this note was deleted more recently than both versions
             if (latestDeletedAt >= localTime && latestDeletedAt >= remoteTime) {
@@ -568,7 +568,7 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
       const finalTime = Date.now();
 
       const existing = notesStore.get(id) || { id };
-      notesStore.set(id, { ...existing, x_pos: finalX, y_pos: finalY, lastUpdated: finalTime });
+      notesStore.set(id, { ...existing, x_pos: finalX, y_pos: finalY, timestamp: finalTime });
       syncData();
 
       broadcastUDP("UPDATE", {
@@ -610,7 +610,7 @@ function spawnAndBroadcastNote(data) {
     colour: data.colour,
     type: data.type,
     canvas_json: null,
-    lastUpdated: now,
+    timestamp: now,
   };
 
   deletedNotes.delete(newNote.id);
@@ -656,7 +656,6 @@ ipcMain.handle("update-note-content", async (event, data) => {
       id: data.id,
       colour: data.colour,
       timestamp: now,
-      lastUpdated: now,
     };
 
     switch (data.type) {
@@ -695,6 +694,7 @@ app.whenReady().then(() => {
     try {
       switch (baseCommand) {
         case "help":
+        case "help colour":
         case "create": {
           const note = spawnAndBroadcastNote({
             content: command.text,
@@ -783,8 +783,8 @@ app.whenReady().then(() => {
             // Fallback: delete the most recently updated/created note
             remainingNotes.sort(
               (a, b) =>
-                (b.lastUpdated || b.timestamp || b.createdAt || 0) -
-                (a.lastUpdated || a.timestamp || a.createdAt || 0)
+                (b.timestamp || 0) -
+                (a.timestamp || 0)
             );
 
             const mostRecent = remainingNotes[0];
@@ -829,6 +829,37 @@ app.whenReady().then(() => {
           break;
         }
 
+        case "recolour": {
+          if (command.colour) {
+            const now = Date.now();
+
+            notesStore.forEach((note, id) => {
+              const updateData = {
+                id,
+                colour: command.colour,
+                timestamp: now,
+              };
+
+              const updatedNote = { ...note, ...updateData };
+              notesStore.set(id, updatedNote);
+
+              const win = activeWindows.get(id);
+              if (win && !win.isDestroyed()) {
+                win.webContents.send("load-note-content", updatedNote);
+              }
+
+              broadcastUDP("UPDATE", updateData);
+            });
+
+            syncData();
+            event.reply("execute-custom-command-success", `Recoloured all notes to ${command.colour}.`);
+          } else {
+            event.reply("execute-custom-command-error", "No colour provided.");
+          }
+          
+          break;
+        }
+
         default: {
           console.log(`Unknown command: ${baseCommand}`);
           event.reply("execute-custom-command-error", `Unknown command: ${baseCommand}`);
@@ -851,7 +882,7 @@ app.on("before-quit", () => {
         const [x_pos, y_pos] = win.getPosition();
         const existing = notesStore.get(id);
         if (existing) {
-          notesStore.set(id, { ...existing, x_pos, y_pos, lastUpdated: Date.now() });
+          notesStore.set(id, { ...existing, x_pos, y_pos, timestamp: Date.now() });
         }
       }
     });

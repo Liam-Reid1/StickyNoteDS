@@ -18,6 +18,7 @@ const availableCommands = [
   "wipe",
   "delete",
   "center",
+  "recolour",
   "help", 
   "help note",
   "help colour"
@@ -246,8 +247,12 @@ function moveFocus(currentTerm, direction) {
 }
 
 function handleGlobalEnter() {
-  if (fullCommand.command.trim() === "help") {
-    fullCommand.text = "add help text here"
+  switch(fullCommand.command.trim()) {
+    case "help": fullCommand.text = "add help text here"; break;
+    case "help colour": 
+      fullCommand.text = listColours();
+      fullCommand.colour = availableColours[Math.floor(Math.random() * availableColours.length)];
+      break;
   }
   window.electronAPI.sendTerminalCommand({ ...fullCommand });
 
@@ -283,7 +288,7 @@ const colourTerminalInstance = createTerminal(document.getElementById("colourTer
   maxLength: 11,
   suggestions: availableColours,
   onInput: (val) => {
-    fullCommand.colour = val || null;
+    fullCommand.colour = availableColours.includes(val) ? val : null;
   },
   onEnter: handleGlobalEnter,
   onUp: () => moveFocus(colourTerm, -1),
@@ -322,6 +327,9 @@ function checkCommand(currentCommand = getCommandBuffer()) {
   } else if (currentCommand.trim() === "delete") {
     colourTerminal.classList.add("visible");
     colourFitAddon.fit();
+  } else if (currentCommand.trim() === "recolour") {
+    colourTerminal.classList.add("visible");
+    colourFitAddon.fit();
   } else {
     typeContainer.classList.remove("visible");
     colourTerminal.classList.remove("visible");
@@ -336,3 +344,7 @@ radioButtons.forEach((radio) => {
     checkCommand();
   });
 });
+
+function listColours() {
+  return("Available colours:\n" + availableColours.join(", "));
+}
