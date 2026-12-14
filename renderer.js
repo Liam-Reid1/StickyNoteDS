@@ -10,7 +10,18 @@ const textTerminal = document.getElementById("textTerminal");
 const radioButtons = document.querySelectorAll('input[name="choice"]');
 const typeContainer = document.getElementById("typeContainer");
 
-const availableCommands = ["create", "grab", "hide", "help", "clear", "wipe", "delete"];
+const availableCommands = [
+  "create",
+  "grab",
+  "hide",
+  "clear",
+  "wipe",
+  "delete",
+  "center",
+  "help", 
+  "help note",
+  "help colour"
+];
 const availableColours = [
   "red",
   "coral",
@@ -235,6 +246,9 @@ function moveFocus(currentTerm, direction) {
 }
 
 function handleGlobalEnter() {
+  if (fullCommand.command.trim() === "help") {
+    fullCommand.text = "add help text here"
+  }
   window.electronAPI.sendTerminalCommand({ ...fullCommand });
 
   commandTerminalInstance.reset();

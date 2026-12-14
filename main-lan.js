@@ -451,6 +451,47 @@ ipcMain.on("close-terminal", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
+function animateWindowToCenter(win, duration = Math.floor(Math.random() * 200) + 300) {
+  if (!win || win.isDestroyed()) return;
+
+  const startBounds = win.getBounds();
+  const display = screen.getDisplayMatching(startBounds);
+  const { x: areaX, y: areaY, width: areaW, height: areaH } = display.workArea;
+
+  const targetX = Math.floor(Math.random() * 20) - 10 + Math.round(areaX + (areaW - startBounds.width) / 2);
+  const targetY = Math.floor(Math.random() * 20) - 10 + Math.round(areaY + (areaH - startBounds.height) / 2);
+
+  const startTime = performance.now();
+
+  const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+
+  const interval = setInterval(() => {
+    if (win.isDestroyed()) {
+      clearInterval(interval);
+      return;
+    }
+
+    const elapsed = performance.now() - startTime;
+    const progress = Math.min(elapsed / duration, 1);
+    const eased = easeOutCubic(progress);
+
+    const currentX = Math.round(startBounds.x + (targetX - startBounds.x) * eased);
+    const currentY = Math.round(startBounds.y + (targetY - startBounds.y) * eased);
+
+    win.setBounds({
+      x: currentX,
+      y: currentY,
+      width: startBounds.width,
+      height: startBounds.height,
+    });
+
+    if (progress >= 1) {
+      clearInterval(interval);
+    }
+  }, 1000 / 60);
+}
+
+
 function createNote(id, content, x, y, colour, type, canvas_json) {
   if (activeWindows.has(id)) return;
 
@@ -666,9 +707,6 @@ app.whenReady().then(() => {
     try {
       switch (baseCommand) {
         case "help":
-          console.log("add help command here");
-          break;
-
         case "create": {
           const note = spawnAndBroadcastNote({
             content: command.text,
@@ -771,6 +809,18 @@ app.whenReady().then(() => {
           clearColours();
           broadcastUDP("WIPE_TOMBSTONES", {});
           event.reply("execute-custom-command-success", "Wiped note history.");
+          break;
+        }
+        
+        case "center": {
+          const allWindows = BrowserWindow.getAllWindows();
+          allWindows.forEach((win) => {
+            if (typeof mainWindow !== "undefined" && win !== mainWindow) {
+              animateWindowToCenter(win);
+
+            }
+          });
+          event.reply("execute-custom-command-success", "Hidden non-main windows.");
           break;
         }
 

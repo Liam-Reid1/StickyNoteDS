@@ -1,4 +1,4 @@
-const availableColours = [
+const availableColours = new Set([
   "red",
   "coral",
   "orange",
@@ -19,7 +19,7 @@ const availableColours = [
   "gingerbread",
   "neo",
   "velvet"
-];
+]);
 
 const defaultColours = ['green', 'cyan', 'pink', 'yellow'];
 let colourStore = new Set(defaultColours);
@@ -27,7 +27,11 @@ let coloursSet = false;
 
 window.electronAPI.onLoadColour((data) => {
   if (Array.isArray(data) && data.length > 0) {
-    colourStore = new Set(data);
+    const filteredData = data.filter(
+      (col) => typeof col === 'string' && availableColours.has(col)
+    );
+    
+    colourStore = new Set(filteredData);
 
     for (const defaultCol of defaultColours) {
       if (colourStore.size >= 4) break;

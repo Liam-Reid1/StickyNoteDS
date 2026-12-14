@@ -13,7 +13,7 @@ const overlay = document.getElementById("overlayWindow");
 
 window.electronAPI.onLoadContent((data) => {
   currentNoteId = data.id;
-  colour = data.colour;
+  colour = availableColours.has(data.colour) ? data.colour : "yellow";
   document.documentElement.className = "";
   document.documentElement.classList.add(colour);
   const noteArea = document.getElementById("noteArea");
