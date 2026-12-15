@@ -18,7 +18,10 @@ const availableColours = new Set([
   "snow",
   "gingerbread",
   "neo",
-  "velvet"
+  "velvet",
+  "synthwave",
+  "matcha",
+  "blueprint"
 ]);
 
 const defaultColours = ['green', 'cyan', 'pink', 'yellow'];

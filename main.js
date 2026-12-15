@@ -86,7 +86,7 @@ function createWindow() {
     resizable: false, // Keep false so the user can't manually drag resize it
     show: false,
     webPreferences: {
-      preload: path.join(__dirname, "preload.js"), // preload script for security
+      preload: path.join(__dirname, "terminalPreload.js"), // preload script for security
       nodeIntegration: false,
       contextIsolation: true,
     },
@@ -174,7 +174,7 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
     alwaysOnTop: true,
     resizable: false,
     webPreferences: {
-      preload: path.join(__dirname, "preload.js"),
+      preload: path.join(__dirname, "notePreload.js"),
       contextIsolation: true,
       nodeIntegration: false,
     },
@@ -363,11 +363,12 @@ app.whenReady().then(() => {
   ipcMain.on("execute-custom-command", async (event, command) => {
     console.log(`Command received: ${JSON.stringify(command)}`);
 
-    const baseCommand = command.command; // create, grab, hide
-    if (baseCommand.length === 0) return;
+    if (!command || typeof command.command !== "string" || !command.command.trim()) return;
+    const baseCommand = command.command.trim().toLowerCase();
     try {
       switch (baseCommand) {
         case "help":
+        case "help colour":
         case "create": {
           const randomX = Math.floor(Math.random() * 500) + 100;
           const randomY = Math.floor(Math.random() * 500) + 100;
@@ -394,7 +395,7 @@ app.whenReady().then(() => {
           break;
         }
 
-        case "grab": {
+        case "show": {
           // Pulls all rows from notes
           callSupabase();
           event.reply("execute-custom-command-success", "Fetched latest notes.");

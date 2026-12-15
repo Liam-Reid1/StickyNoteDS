@@ -12,7 +12,7 @@ const typeContainer = document.getElementById("typeContainer");
 
 const availableCommands = [
   "create",
-  "grab",
+  "show",
   "hide",
   "clear",
   "wipe",
@@ -43,7 +43,10 @@ const availableColours = [
   "snow",
   "gingerbread",
   "neo",
-  "velvet"
+  "velvet",
+  "synthwave",
+  "matcha",
+  "blueprint"
 ];
 
 const translucentWhite = "\x1b[38;2;128;128;128m";
@@ -254,6 +257,7 @@ function handleGlobalEnter() {
       fullCommand.colour = availableColours[Math.floor(Math.random() * availableColours.length)];
       break;
   }
+  fullCommand.text = fullCommand.type != 1 ? null : fullCommand.text;
   window.electronAPI.sendTerminalCommand({ ...fullCommand });
 
   commandTerminalInstance.reset();

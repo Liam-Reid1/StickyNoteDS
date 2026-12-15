@@ -182,6 +182,40 @@
 .velvet {
   background: #750851;
 }
+:root.synthwave {
+  --text: #ffffff;
+  --light: linear-gradient(135deg, #ff71ce 0%, #01cdfe 100%);
+  --dark: #b967ff;
+  --darker: #711c91;
+}
+.synthwave {
+  background: linear-gradient(135deg, #ff71ce 0%, #01cdfe 100%);
+}
+:root.matcha {
+  --text: #1c2e21;
+  --light: #d9ead3;
+  --dark: #6aa84f;
+  --darker: #38761d;
+}
+.matcha {
+  background: #d9ead3;
+}
+:root.blueprint {
+  --text: #ffffff;
+  --light: 
+    linear-gradient(#ffffff22 2px, transparent 2px) 0 0 / 20px 20px,
+    linear-gradient(90deg, #ffffff22 2px, transparent 2px) 0 0 / 20px 20px,
+    #1e40af;
+  --dark: #60a5fa;
+  --darker: #93c5fd;
+}
+
+.blueprint {
+  background: 
+    linear-gradient(#ffffff33 1px, transparent 1px) 0 0 / 5px 5px,
+    linear-gradient(90deg, #ffffff33 1px, transparent 1px) 0 0 / 5px 5px,
+    #1e40af;
+}
 
 body {
   background: var(--light);

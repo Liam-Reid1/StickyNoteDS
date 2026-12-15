@@ -426,7 +426,7 @@ function createWindow() {
     resizable: false,
     show: false,
     webPreferences: {
-      preload: path.join(__dirname, "preload.js"),
+      preload: path.join(__dirname, "terminalPreload.js"),
       nodeIntegration: false,
       contextIsolation: true,
     },
@@ -509,7 +509,7 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
     alwaysOnTop: true,
     resizable: false,
     webPreferences: {
-      preload: path.join(__dirname, "preload.js"),
+      preload: path.join(__dirname, "notePreload.js"),
       contextIsolation: true,
       nodeIntegration: false,
     },
@@ -688,8 +688,8 @@ app.whenReady().then(() => {
 
   ipcMain.on("execute-custom-command", async (event, command) => {
     console.log(`Command received: ${JSON.stringify(command)}`);
-    const baseCommand = command.command;
-    if (!baseCommand || baseCommand.length === 0) return;
+    if (!command || typeof command.command !== "string" || !command.command.trim()) return;
+    const baseCommand = command.command.trim().toLowerCase();
 
     try {
       switch (baseCommand) {
@@ -706,7 +706,7 @@ app.whenReady().then(() => {
           break;
         }
 
-        case "grab": {
+        case "show": {
           // Re-open any locally stored notes and request missing notes from peers
           notesStore.forEach((row) => {
             createNote(

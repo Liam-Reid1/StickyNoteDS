@@ -23,6 +23,7 @@ window.electronAPI.onLoadContent((data) => {
     noteArea.style.display = "flex";
     noteArea.value = data.content;
   } else if (data.type == 2) {
+    noteArea.value = null;
     document.getElementById("clearBtn").style.display = "inline-block";
     canvasContainer.style.display = "flex";
     canvas.loadFromJSON(data.canvas_json, () => {
@@ -160,7 +161,7 @@ drawColour.forEach((button) => {
 function createDrawNote(newColour = colour) {
   // use base colour if none given
   //const val = document.getElementById('noteArea').value;
-  window.electronAPI.onCreateNote({ content: "", colour: newColour, type: 2, canvas_json: null });
+  window.electronAPI.onCreateNote({ content: null, colour: newColour, type: 2, canvas_json: null });
   hideColourButtons();
   closeOverlay();
 }
