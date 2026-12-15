@@ -5,6 +5,12 @@ const crypto = require("crypto");
 const fs = require("node:fs");
 const CLIENT_ID = crypto.randomUUID(); // unique per running Electron instance
 
+const ALLOWED_COLOURS = new Set([
+  "red", "coral", "orange", "peach", "yellow", "lime", "green", "mint",
+  "cyan", "blue", "lavender", "purple", "pink", "white", "grey",
+  "christmas", "snow", "gingerbread", "neo", "velvet", "synthwave", "matcha", "blueprint"
+]);
+
 // posting env is bad
 require("dotenv").config({
   path: app.isPackaged
@@ -89,6 +95,7 @@ function createWindow() {
       preload: path.join(__dirname, "terminalPreload.js"), // preload script for security
       nodeIntegration: false,
       contextIsolation: true,
+      sandbox: true,
     },
   });
 
@@ -100,16 +107,22 @@ function createWindow() {
   });
 }
 
-ipcMain.on("disable-click-through", () => {
-  mainWindow.setIgnoreMouseEvents(false);
+ipcMain.on("disable-click-through", (event) => {
+  if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) {
+    mainWindow.setIgnoreMouseEvents(false);
+  }
 });
 
-ipcMain.on("enable-click-through", () => {
-  mainWindow.setIgnoreMouseEvents(true, { forward: true });
+ipcMain.on("enable-click-through", (event) => {
+  if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) {
+    mainWindow.setIgnoreMouseEvents(true, { forward: true });
+  }
 });
 
-ipcMain.on("close-terminal", () => {
-  if (process.platform !== "darwin") app.quit();
+ipcMain.on("close-terminal", (event) => {
+  if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) {
+    if (process.platform !== "darwin") app.quit();
+  }
 });
 
 function animateWindowToCenter(win, duration = Math.floor(Math.random() * 200) + 300) {
@@ -124,6 +137,50 @@ function animateWindowToCenter(win, duration = Math.floor(Math.random() * 200) +
 
   const startTime = performance.now();
 
+  const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+
+  const interval = setInterval(() => {
+    if (win.isDestroyed()) {
+      clearInterval(interval);
+      return;
+    }
+
+    const elapsed = performance.now() - startTime;
+    const progress = Math.min(elapsed / duration, 1);
+    const eased = easeOutCubic(progress);
+
+    const currentX = Math.round(startBounds.x + (targetX - startBounds.x) * eased);
+    const currentY = Math.round(startBounds.y + (targetY - startBounds.y) * eased);
+
+    win.setBounds({
+      x: currentX,
+      y: currentY,
+      width: startBounds.width,
+      height: startBounds.height,
+    });
+
+    if (progress >= 1) {
+      clearInterval(interval);
+    }
+  }, 1000 / 60);
+}
+
+function animateWindowScatter(win, duration = Math.floor(Math.random() * 200) + 300) {
+  if (!win || win.isDestroyed()) return;
+
+  const startBounds = win.getBounds();
+  const display = screen.getDisplayMatching(startBounds);
+  const { x: areaX, y: areaY, width: areaW, height: areaH } = display.workArea;
+
+  // Calculate maximum valid coordinates so the window stays fully on screen
+  const maxX = Math.max(0, areaW - startBounds.width);
+  const maxY = Math.max(0, areaH - startBounds.height);
+
+  // Pick a random target position within the work area
+  const targetX = areaX + Math.floor(Math.random() * (maxX + 1));
+  const targetY = areaY + Math.floor(Math.random() * (maxY + 1));
+
+  const startTime = performance.now();
   const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
 
   const interval = setInterval(() => {
@@ -177,6 +234,7 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
       preload: path.join(__dirname, "notePreload.js"),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
   });
 
@@ -294,18 +352,33 @@ function formatSupabaseError(error) {
   return error;
 }
 
+function verifyNoteSender(event, noteId) {
+  const targetWin = activeWindows.get(noteId);
+  const senderWin = BrowserWindow.fromWebContents(event.sender);
+  return Boolean(targetWin && senderWin && targetWin === senderWin);
+}
+
 // Bridge note user interface request to write back to Supabase
 ipcMain.handle("create-new-note", async (_, data) => {
   try {
+    const senderWin = BrowserWindow.fromWebContents(event.sender);
+    if (!senderWin || senderWin === mainWindow) throw new Error("Unauthorized sender");
+    if (!data || typeof data !== "object") throw new Error("Invalid payload");
+
+    const type = [1, 2].includes(Number(data.type)) ? Number(data.type) : 1;
+    const colour = ALLOWED_COLOURS.has(data.colour) ? data.colour : "yellow";
+    const content = typeof data.content === "string" ? data.content.slice(0, 10000) : "";
+
     const randomX = Math.floor(Math.random() * 500) + 100;
     const randomY = Math.floor(Math.random() * 500) + 100;
+
     const { error } = await supabase.from("notes").insert([
       {
-        content: data.content,
+        content,
         x_pos: randomX,
         y_pos: randomY,
-        colour: data.colour,
-        type: data.type,
+        colour,
+        type,
         canvas_json: null,
       },
     ]);
@@ -314,44 +387,52 @@ ipcMain.handle("create-new-note", async (_, data) => {
     return { success: true };
   } catch (err) {
     console.error("Failed to create note:", err.message);
-    return { success: false, error: err.message };
+    return { success: false, error: "Could not create note." };
   }
 });
 
 ipcMain.handle("close-and-delete-note", async (_, id) => {
   try {
+    if (!verifyNoteSender(event, id)) throw new Error("Unauthorized window sender");
     const { error } = await supabase.from("notes").delete().eq("id", id);
     if (error) throw formatSupabaseError(error);
     return { success: true };
   } catch (err) {
     console.error("Failed to delete note:", err.message);
-    return { success: false, error: err.message };
+    return { success: false, error: "Could not delete note." };
   }
 });
 
 ipcMain.handle("update-note-content", async (event, data) => {
   try {
-    const updateData = { colour: data.colour, updated_by: CLIENT_ID };
-    switch (data.type) {
+    if (!data || typeof data !== "object" || !verifyNoteSender(event, data.id)) {
+      throw new Error("Unauthorized note access");
+    }
+    const colour = ALLOWED_COLOURS.has(data.colour) ? data.colour : "yellow";
+    const updateData = { colour, updated_by: CLIENT_ID };
+    switch (Number(data.type)) {
       case 1:
-        updateData.content = data.content;
+        updateData.content = typeof data.content === "string" ? data.content.slice(0, 10000) : "";
         break;
-      case 2:
+      case 2: {
+        const serialized = JSON.stringify(data.canvas_json ?? {});
+        if (serialized.length > 500000) throw new Error("Canvas payload too large");
         updateData.canvas_json = data.canvas_json;
         break;
+      }
       default:
         throw new Error(`Invalid data type: ${data.type}`);
     }
-    const { data: result, error } = await supabase
+    const { error } = await supabase
       .from("notes")
       .update(updateData)
       .eq("id", data.id);
 
     if (error) throw error;
-    return { success: true, result };
+    return { success: true };
   } catch (err) {
     console.error("Failed to update note:", err);
-    return { success: false, error: err.message };
+    return { success: false, error: "Could not update note." };
   }
 });
 
@@ -496,7 +577,19 @@ app.whenReady().then(() => {
 
             }
           });
-          event.reply("execute-custom-command-success", "Hidden non-main windows.");
+          event.reply("execute-custom-command-success", "Centered all notes.");
+          break;
+        }
+
+        case "scatter": {
+          const allWindows = BrowserWindow.getAllWindows();
+          allWindows.forEach((win) => {
+            if (typeof mainWindow !== "undefined" && win !== mainWindow) {
+              animateWindowScatter(win);
+
+            }
+          });
+          event.reply("execute-custom-command-success", "Scattered all notes.");
           break;
         }
 
@@ -541,4 +634,11 @@ app.whenReady().then(() => {
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
+});
+
+app.on("web-contents-created", (_event, contents) => {
+  contents.on("will-navigate", (event) => {
+    event.preventDefault();
+  });
+  contents.setWindowOpenHandler(() => ({ action: "deny" }));
 });

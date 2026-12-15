@@ -18,6 +18,7 @@ const availableCommands = [
   "wipe",
   "delete",
   "center",
+  "scatter",
   "recolour",
   "help", 
   "help note",

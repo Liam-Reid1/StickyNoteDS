@@ -429,6 +429,7 @@ function createWindow() {
       preload: path.join(__dirname, "terminalPreload.js"),
       nodeIntegration: false,
       contextIsolation: true,
+      sandbox: true,
     },
   });
 
@@ -439,16 +440,22 @@ function createWindow() {
   });
 }
 
-ipcMain.on("disable-click-through", () => {
-  mainWindow.setIgnoreMouseEvents(false);
+ipcMain.on("disable-click-through", (event) => {
+  if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) {
+    mainWindow.setIgnoreMouseEvents(false);
+  }
 });
 
-ipcMain.on("enable-click-through", () => {
-  mainWindow.setIgnoreMouseEvents(true, { forward: true });
+ipcMain.on("enable-click-through", (event) => {
+  if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) {
+    mainWindow.setIgnoreMouseEvents(true, { forward: true });
+  }
 });
 
-ipcMain.on("close-terminal", () => {
-  if (process.platform !== "darwin") app.quit();
+ipcMain.on("close-terminal", (event) => {
+  if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) {
+    if (process.platform !== "darwin") app.quit();
+  }
 });
 
 function animateWindowToCenter(win, duration = Math.floor(Math.random() * 200) + 300) {
@@ -491,6 +498,49 @@ function animateWindowToCenter(win, duration = Math.floor(Math.random() * 200) +
   }, 1000 / 60);
 }
 
+function animateWindowScatter(win, duration = Math.floor(Math.random() * 200) + 300) {
+  if (!win || win.isDestroyed()) return;
+
+  const startBounds = win.getBounds();
+  const display = screen.getDisplayMatching(startBounds);
+  const { x: areaX, y: areaY, width: areaW, height: areaH } = display.workArea;
+
+  // Calculate maximum valid coordinates so the window stays fully on screen
+  const maxX = Math.max(0, areaW - startBounds.width);
+  const maxY = Math.max(0, areaH - startBounds.height);
+
+  // Pick a random target position within the work area
+  const targetX = areaX + Math.floor(Math.random() * (maxX + 1));
+  const targetY = areaY + Math.floor(Math.random() * (maxY + 1));
+
+  const startTime = performance.now();
+  const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+
+  const interval = setInterval(() => {
+    if (win.isDestroyed()) {
+      clearInterval(interval);
+      return;
+    }
+
+    const elapsed = performance.now() - startTime;
+    const progress = Math.min(elapsed / duration, 1);
+    const eased = easeOutCubic(progress);
+
+    const currentX = Math.round(startBounds.x + (targetX - startBounds.x) * eased);
+    const currentY = Math.round(startBounds.y + (targetY - startBounds.y) * eased);
+
+    win.setBounds({
+      x: currentX,
+      y: currentY,
+      width: startBounds.width,
+      height: startBounds.height,
+    });
+
+    if (progress >= 1) {
+      clearInterval(interval);
+    }
+  }, 1000 / 60);
+}
 
 function createNote(id, content, x, y, colour, type, canvas_json) {
   if (activeWindows.has(id)) return;
@@ -512,6 +562,7 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
       preload: path.join(__dirname, "notePreload.js"),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
   });
 
@@ -829,6 +880,18 @@ app.whenReady().then(() => {
           break;
         }
 
+        case "scatter": {
+          const allWindows = BrowserWindow.getAllWindows();
+          allWindows.forEach((win) => {
+            if (typeof mainWindow !== "undefined" && win !== mainWindow) {
+              animateWindowScatter(win);
+
+            }
+          });
+          event.reply("execute-custom-command-success", "Scattered all notes.");
+          break;
+        }
+
         case "recolour": {
           if (command.colour) {
             const now = Date.now();
@@ -899,3 +962,11 @@ app.on("window-all-closed", () => {
     app.quit();
   }
 });
+
+app.on("web-contents-created", (_event, contents) => {
+  contents.on("will-navigate", (event) => {
+    event.preventDefault();
+  });
+  contents.setWindowOpenHandler(() => ({ action: "deny" }));
+});
+
