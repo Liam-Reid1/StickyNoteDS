@@ -15,7 +15,7 @@ export function setImageData(data) {
   renderImagePreview(imageData);
 }
 
-function renderImagePreview(src, fileName = "") {
+export function renderImagePreview(src, fileName = "") {
   previewContainer.innerHTML = "";
   if (!src) return;
 

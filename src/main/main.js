@@ -379,7 +379,7 @@ ipcMain.handle("create-new-note", async (event, data) => {
     if (!senderWin || senderWin === mainWindow) throw new Error("Unauthorized sender");
     if (!data || typeof data !== "object") throw new Error("Invalid payload");
 
-    const type = [1, 2].includes(Number(data.type)) ? Number(data.type) : 1;
+    const type = [1, 2, 3].includes(Number(data.type)) ? Number(data.type) : 1;
     const colour = ALLOWED_COLOURS.has(data.colour) ? data.colour : "yellow";
     const content = typeof data.content === "string" ? data.content.slice(0, 10000) : "";
 
@@ -425,18 +425,56 @@ ipcMain.handle("update-note-content", async (event, data) => {
     const colour = ALLOWED_COLOURS.has(data.colour) ? data.colour : "yellow";
     const updateData = { colour, updated_by: CLIENT_ID };
     switch (Number(data.type)) {
+
       case 1:
         updateData.content = typeof data.content === "string" ? data.content.slice(0, 10000) : "";
         break;
+
       case 2: {
         const serialized = JSON.stringify(data.canvas_json ?? {});
         if (serialized.length > 500000) throw new Error("Canvas payload too large");
         updateData.canvas_json = data.canvas_json;
         break;
       }
+
+      case 3: {
+        if (typeof data.content !== "string") throw new Error("Invalid image data");
+
+        const matches = data.content.match(/^data:(image\/(jpeg|png|gif));base64,(.+)$/);
+        if (!matches) throw new Error("Unsupported or malformed image format");
+
+        const mimeType = matches[1];
+        const ext = matches[2] === "jpeg" ? "jpg" : matches[2];
+        const base64Data = matches[3];
+
+        const fileBuffer = Buffer.from(base64Data, "base64");
+        if (fileBuffer.length > 5 * 1024 * 1024) {
+          throw new Error("Image exceeds 5MB limit");
+        }
+
+        const filePath = `${data.id}/${Date.now()}.${ext}`;
+        const { error: uploadError } = await supabase.storage
+          .from("note-images")
+          .upload(filePath, fileBuffer, {
+            contentType: mimeType,
+            upsert: true,
+          });
+
+        if (uploadError) throw uploadError;
+
+        const { data: urlData } = supabase.storage
+          .from("note-images")
+          .getPublicUrl(filePath);
+
+        updateData.content = urlData.publicUrl;
+        updateData.type = 3;
+        break;
+      }
+
       default:
         throw new Error(`Invalid data type: ${data.type}`);
     }
+
     const { error } = await supabase
       .from("notes")
       .update(updateData)
