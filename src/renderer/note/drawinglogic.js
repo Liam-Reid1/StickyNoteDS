@@ -1,5 +1,5 @@
 import * as fabricModule from 'fabric';
-import { currentNoteId, colour } from './notelogic.js';
+import { currentNoteId, colour, type } from './notelogic.js';
 
 const fabric =
   fabricModule.fabric ||
@@ -62,6 +62,7 @@ canvas.on("path:created", (e) => {
 });
 
 document.getElementById("clearBtn").addEventListener("click", () => {
+  if (type == 2) {
   canvas.clear();
   allStrokes = [];
   canvasJsonData = canvas.toJSON();
@@ -72,4 +73,5 @@ document.getElementById("clearBtn").addEventListener("click", () => {
       type: 2,
       canvas_json: canvasJsonData,
     });
+  }
 });

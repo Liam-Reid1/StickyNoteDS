@@ -373,7 +373,7 @@ function verifyNoteSender(event, noteId) {
 }
 
 // Bridge note user interface request to write back to Supabase
-ipcMain.handle("create-new-note", async (_, data) => {
+ipcMain.handle("create-new-note", async (event, data) => {
   try {
     const senderWin = BrowserWindow.fromWebContents(event.sender);
     if (!senderWin || senderWin === mainWindow) throw new Error("Unauthorized sender");
@@ -405,7 +405,7 @@ ipcMain.handle("create-new-note", async (_, data) => {
   }
 });
 
-ipcMain.handle("close-and-delete-note", async (_, id) => {
+ipcMain.handle("close-and-delete-note", async (event, id) => {
   try {
     if (!verifyNoteSender(event, id)) throw new Error("Unauthorized window sender");
     const { error } = await supabase.from("notes").delete().eq("id", id);

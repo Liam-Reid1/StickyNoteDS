@@ -2,18 +2,20 @@ import './notestyle.css';
 import 'font-awesome/css/font-awesome.min.css';
 import { availableColours } from './colourlogic.js';
 import { canvas, setCanvasJsonData } from './drawinglogic.js';
+import './imagelogic.js';
 
 export let currentNoteId = null;
 let clickTimer = null;
 const DELAY = 250;
 export let colour = "yellow";
-let type = 1;
+export let type = 1;
 
 const colourButtons = document.querySelectorAll(".colour-btn");
 const addColour = document.querySelectorAll(".add-colour");
 const paintColour = document.querySelectorAll(".paint-colour");
 const textColour = document.querySelectorAll(".text-colour");
 const drawColour = document.querySelectorAll(".draw-colour");
+const imageColour = document.querySelectorAll(".image-colour");
 const overlay = document.getElementById("overlayWindow");
 
 window.electronAPI.onLoadContent((data) => {
@@ -23,6 +25,7 @@ window.electronAPI.onLoadContent((data) => {
   document.documentElement.classList.add(colour);
   const noteArea = document.getElementById("noteArea");
   const canvasContainer = document.getElementById("canvasContainer");
+  const imageContainer = document.getElementById("imageContainer");
   type = data.type;
   if (data.type == 1) {
     noteArea.style.display = "flex";
@@ -34,6 +37,10 @@ window.electronAPI.onLoadContent((data) => {
     canvas.loadFromJSON(data.canvas_json, () => {
       canvas.renderAll();
     });
+  } else if (data.type == 3) {
+    noteArea.value = null;
+    document.getElementById("clearBtn").style.display = "inline-block";
+    imageContainer.style.display = "flex";
   }
 });
 
@@ -70,6 +77,8 @@ document.getElementById("addBtn").addEventListener("click", () => {
         case 2:
           createDrawNote();
           break;
+        case 3:
+          createImageNote();
       }
     }, DELAY);
   }
@@ -161,7 +170,7 @@ paintColour.forEach((button) => {
 });
 
 function updateNoteColour(newColour) {
-  const val = document.getElementById("noteArea").value;
+  const val = type == 3 ? imageData : document.getElementById("noteArea").value;
   const nextJson = canvas.toJSON();
   setCanvasJsonData(nextJson);
   if (currentNoteId) {
@@ -176,6 +185,34 @@ function updateNoteColour(newColour) {
   colour = newColour;
   document.documentElement.className = "";
   document.documentElement.classList.add(colour);
+  closeOverlay();
+}
+
+// Image Button Functions
+
+document.getElementById("imageBtn").addEventListener("click", () => {
+  if (clickTimer !== null) {
+    clearTimeout(clickTimer);
+    clickTimer = null;
+    revealColourButtons(imageColour);
+  } else {
+    clickTimer = setTimeout(() => {
+      clickTimer = null;
+      createImageNote();
+    }, DELAY);
+  }
+});
+
+imageColour.forEach((button) => {
+  button.addEventListener("click", (e) => {
+    const selectedColor = [...e.target.classList].find((cls) => availableColours.has(cls));
+    createImageNote(selectedColor || colour);
+  });
+});
+
+function createImageNote(newColour = colour) {
+  window.electronAPI.onCreateNote({ content: null, colour: newColour, type: 3, canvas_json: null });
+  hideColourButtons();
   closeOverlay();
 }
 
