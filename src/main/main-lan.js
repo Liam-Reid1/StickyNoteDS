@@ -607,7 +607,7 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
     win.webContents.send("load-colour-choice", colours);
   });
 
-  win.once('ready-to-show', () => {
+  win.once("ready-to-show", () => {
     win.show();
   });
 

@@ -70,6 +70,27 @@ container.addEventListener("mouseleave", () => {
   }
 });
 
+container.addEventListener("click", (event) => {
+  if (window.getSelection()?.toString()) return;
+
+  const terminals = [
+    { term: commandTerm, container: commandTerminal },
+    { term: colourTerm, container: colourTerminal },
+    { term: textTerm, container: textTerminal },
+  ];
+
+  const visibleTerminals = terminals.filter(
+    (item, index) => index === 0 || item.container.classList.contains("visible"),
+  );
+
+  // If the click happened inside any visible terminal, let that terminal keep focus
+  if (visibleTerminals.some(({ container: termEl }) => termEl.contains(event.target))) {
+    return;
+  }
+
+  visibleTerminals.at(-1).term.focus();
+});
+
 // Trigger the growth animation smoothly using CSS
 openBtn.addEventListener("click", () => {
   window.electronAPI.disableClickThrough(); // lock mouse focus permanently now
@@ -318,7 +339,6 @@ const textTerminalInstance = createTerminal(document.getElementById("textTermina
   onDown: () => moveFocus(textTerm, 1),
 });
 
-// 1. Extract fitAddon alongside term and getBuffer
 const { term: colourTerm, fitAddon: colourFitAddon } = colourTerminalInstance;
 
 const { term: textTerm, fitAddon: textFitAddon } = textTerminalInstance;

@@ -1,8 +1,8 @@
-const { app, BrowserWindow, ipcMain, screen } = require("electron");
-const path = require("path");
-const { createClient } = require("@supabase/supabase-js");
-const crypto = require("crypto");
-const fs = require("node:fs");
+import { app, BrowserWindow, ipcMain, screen } from 'electron';
+import path from 'node:path';
+import { createClient } from '@supabase/supabase-js'
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 const CLIENT_ID = crypto.randomUUID(); // unique per running Electron instance
 
 const ALLOWED_COLOURS = new Set([
@@ -19,8 +19,9 @@ require("dotenv").config({
 });
 
 const profileArg = process.argv.find((arg) => arg.startsWith("--profile="));
-if (profileArg) {
-  const profileName = profileArg.split("=")[1];
+const profileName = profileArg ? profileArg.slice("--profile=".length).trim() : null;
+
+if (profileName) {
   app.setPath("userData", path.join(app.getPath("temp"), `sticky-notes-${profileName}`));
 }
 
@@ -234,6 +235,7 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
     skipTaskbar: true,
     alwaysOnTop: true,
     resizable: false,
+    show: false,
     webPreferences: {
       preload: path.join(__dirname, "../preload/notePreload.js"),
       contextIsolation: true,
@@ -261,6 +263,10 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
     });
     const colours = pullColours();
     win.webContents.send("load-colour-choice", colours);
+  });
+
+  win.once("ready-to-show", () => {
+    win.show();
   });
 
   win.on("move", () => {
