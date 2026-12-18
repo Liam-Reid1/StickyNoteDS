@@ -5,45 +5,57 @@ const os = require("os");
 let mainWindow;
 
 function createWindow() {
-  const { width, height } = screen.getPrimaryDisplay().workAreaSize;
+  const { x, y, height } = screen.getPrimaryDisplay().workArea;
   const windowWidth = 200;
   const windowHeight = 300;
 
   mainWindow = new BrowserWindow({
     width: windowWidth,
     height: windowHeight,
-    x: 0,
-    y: height - windowHeight,
+    x,
+    y: y + height - windowHeight,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
-    resizable: false, // Keep false so the user can't manually drag resize it
+    resizable: false,
     show: false,
     webPreferences: {
-      preload: path.join(__dirname, "preload.js"), // preload script for security
+      preload: path.join(__dirname, "../out/preload/terminalPreload.js"),
       nodeIntegration: false,
       contextIsolation: true,
+      sandbox: true,
     },
   });
 
-  mainWindow.loadFile("index.html"); // Load your main file directly
+  mainWindow.loadFile(
+    path.join(__dirname, "../out/renderer/terminal/index.html")
+  );
 
   mainWindow.once("ready-to-show", () => {
     mainWindow.show();
-    mainWindow.setIgnoreMouseEvents(true, { forward: true });
+  });
+
+  mainWindow.on("closed", () => {
+    mainWindow = null;
   });
 }
 
-ipcMain.on("disable-click-through", () => {
-  mainWindow.setIgnoreMouseEvents(false);
+ipcMain.on("disable-click-through", (event) => {
+  if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) {
+    mainWindow.setIgnoreMouseEvents(false);
+  }
 });
 
-ipcMain.on("enable-click-through", () => {
-  mainWindow.setIgnoreMouseEvents(true, { forward: true });
+ipcMain.on("enable-click-through", (event) => {
+  if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) {
+    mainWindow.setIgnoreMouseEvents(true, { forward: true });
+  }
 });
 
-ipcMain.on("close-terminal", () => {
-  if (process.platform !== "darwin") app.quit();
+ipcMain.on("close-terminal", (event) => {
+  if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) {
+    if (process.platform !== "darwin") app.quit();
+  }
 });
 
 app.whenReady().then(() => {

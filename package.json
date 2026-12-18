@@ -9,8 +9,8 @@
     "start": "electron-vite preview",
     "lan": "electron-vite dev --entry out/main/main-lan.js",
     "lan:prod": "electron-vite build && electron out/main/main-lan.js",
-    "test": "electron tests/test.js",
-    "terminal": "electron tests/terminaltest.js"
+    "test": "electron-vite build && electron tests/test.js",
+    "terminal": "electron-vite build && electron tests/terminaltest.js"
   },
   "keywords": [],
   "author": "",
