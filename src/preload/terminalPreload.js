@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       command: String(data.command ?? '').slice(0, 16),
       type: Number(data.type ?? 1),
       colour: data.colour ? String(data.colour).slice(0, 11) : null,
-      text: data.text !== null && data.text !== undefined ? String(data.text).slice(0, 113) : null
+      text: data.text !== null && data.text !== undefined ? String(data.text).slice(0, 1000) : null
     });
   },
   enableClickThrough: () => ipcRenderer.send('enable-click-through'),

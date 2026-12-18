@@ -1,3 +1,9 @@
+import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
+import './terminalstyle.css';
+import '@xterm/xterm/css/xterm.css';
+import 'font-awesome/css/font-awesome.min.css';
+
 const container = document.getElementById("app-container");
 const openBtn = document.getElementById("openBtn");
 const closeBtn = document.getElementById("closeBtn");
@@ -100,7 +106,8 @@ function createTerminal(containerElement, config = {}) {
 
   const defaultOptions = { cursorBlink: true, rows: 10, theme: { background: "#1e1e1e" } };
   const term = new Terminal(defaultOptions);
-  const fitAddon = new FitAddon.FitAddon();
+  const fitAddon = new FitAddon();
+
 
   term.open(containerElement);
   term.loadAddon(fitAddon);

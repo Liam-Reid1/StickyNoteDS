@@ -28,8 +28,8 @@ const DEFAULT_DATA = { notes: {}, deletedNotes: {}, colours: [] };
 
 function getDataPath() {
   return profileArg
-    ? path.join(app.getPath('userData'), 'data.json')
-    : path.join(__dirname, 'data.json');
+    ? path.join(app.getPath('userData'), '../../data/data.json')
+    : path.join(__dirname, '../../data/data.json');
 }
 
 function readDataFile() {
@@ -92,14 +92,18 @@ function createWindow() {
     resizable: false, // Keep false so the user can't manually drag resize it
     show: false,
     webPreferences: {
-      preload: path.join(__dirname, "terminalPreload.js"), // preload script for security
+      preload: path.join(__dirname, "../preload/terminalPreload.js"), // preload script for security
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
     },
   });
 
-  mainWindow.loadFile("index.html"); // Load your main file directly
+  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
+    mainWindow.loadURL(`${process.env.ELECTRON_RENDERER_URL}/terminal/index.html`);
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '../renderer/terminal/index.html'));
+  }
 
   mainWindow.once("ready-to-show", () => {
     mainWindow.show();
@@ -231,14 +235,18 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
     alwaysOnTop: true,
     resizable: false,
     webPreferences: {
-      preload: path.join(__dirname, "notePreload.js"),
+      preload: path.join(__dirname, "../preload/notePreload.js"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
     },
   });
 
-  win.loadFile("note.html");
+ if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
+    win.loadURL(`${process.env.ELECTRON_RENDERER_URL}/note/note.html`);
+  } else {
+    win.loadFile(path.join(__dirname, '../renderer/note/note.html'));
+  }
   activeWindows.set(id, win);
   win.setAlwaysOnTop(true, "screen-saver");
 

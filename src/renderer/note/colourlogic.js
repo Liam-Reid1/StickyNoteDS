@@ -1,4 +1,4 @@
-const availableColours = new Set([
+export const availableColours = new Set([
   "red",
   "coral",
   "orange",

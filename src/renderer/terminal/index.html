@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en-CA">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' https: data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';"
+    />
+    <title>Terminal Notes</title>
+  </head>
+  <body>
+    <div id="app-container">
+      <button type="button" class="open-btn" id="openBtn" aria-label="Open terminal note">
+        <i class="fa fa-sticky-note-o fa-lg" aria-hidden="true"></i>
+      </button>
+
+      <div class="terminal-container" id="terminalContainer" style="display: none">
+        <div id="header">
+          <button type="button" class="terminal-btn" id="minimizeBtn" aria-label="Minimize">
+            [ _ ]
+          </button>
+          <button type="button" class="terminal-btn" id="closeBtn" aria-label="Close">
+            [ X ]
+          </button>
+        </div>
+
+        <div class="termini" id="commandTerminal"></div>
+
+        <div id="typeContainer" role="radiogroup" aria-label="Note mode">
+          <label class="radio-label">
+            <input type="radio" name="choice" value="1" checked aria-label="Text mode" />
+            <span class="terminal-radio"></span>
+            <i class="fa fa-font" aria-hidden="true"></i>
+          </label>
+          <label class="radio-label">
+            <input type="radio" name="choice" value="2" aria-label="Draw mode" />
+            <span class="terminal-radio"></span>
+            <i class="fa fa-pencil" aria-hidden="true"></i>
+          </label>
+        </div>
+
+        <div class="termini" id="colourTerminal"></div>
+        <div class="termini" id="textTerminal"></div>
+      </div>
+    </div>
+
+    <script type="module" src="./renderer.js"></script>
+  </body>
+</html>

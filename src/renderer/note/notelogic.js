@@ -1,7 +1,12 @@
-let currentNoteId = null;
+import './notestyle.css';
+import 'font-awesome/css/font-awesome.min.css';
+import { availableColours } from './colourlogic.js';
+import { canvas, setCanvasJsonData } from './drawinglogic.js';
+
+export let currentNoteId = null;
 let clickTimer = null;
 const DELAY = 250;
-let colour = "yellow";
+export let colour = "yellow";
 let type = 1;
 
 const colourButtons = document.querySelectorAll(".colour-btn");
@@ -38,31 +43,27 @@ document.getElementById("closeBtn").addEventListener("click", () => {
 
 document.getElementById("noteArea").addEventListener("change", () => {
   const val = document.getElementById("noteArea").value;
-  if (currentNoteId)
+  if (currentNoteId) {
     window.electronAPI.onUpdateContent({
       id: currentNoteId,
       content: val,
       colour: colour,
       type: 1,
     });
+  }
 });
 
 // Current Note Functions
 
-document.getElementById("addBtn").addEventListener("click", (e) => {
-  // fix this to be variable depending on the base note
+document.getElementById("addBtn").addEventListener("click", () => {
   if (clickTimer !== null) {
-    // double click
     clearTimeout(clickTimer);
     clickTimer = null;
     revealColourButtons(addColour);
   } else {
-    // Start a timer for a single click
     clickTimer = setTimeout(() => {
       clickTimer = null;
-      switch (
-        type // single click
-      ) {
+      switch (type) {
         case 1:
           createTextNote();
           break;
@@ -75,9 +76,8 @@ document.getElementById("addBtn").addEventListener("click", (e) => {
 });
 
 addColour.forEach((button) => {
-  // fix this to be variable depending on the base note
   button.addEventListener("click", (e) => {
-    const selectedColor = [...e.target.classList].find(cls => availableColours.has(cls));
+    const selectedColor = [...e.target.classList].find((cls) => availableColours.has(cls));
     switch (type) {
       case 1:
         createTextNote(selectedColor);
@@ -91,14 +91,12 @@ addColour.forEach((button) => {
 
 // Text Note Functions
 
-document.getElementById("textBtn").addEventListener("click", (e) => {
-  // If the timer is active, this is the second click of a double click
+document.getElementById("textBtn").addEventListener("click", () => {
   if (clickTimer !== null) {
     clearTimeout(clickTimer);
     clickTimer = null;
     revealColourButtons(textColour);
   } else {
-    // Start a timer for a single click
     clickTimer = setTimeout(() => {
       clickTimer = null;
       createTextNote();
@@ -107,36 +105,27 @@ document.getElementById("textBtn").addEventListener("click", (e) => {
 });
 
 textColour.forEach((button) => {
-  // creates text note with defined colour
   button.addEventListener("click", (e) => {
-    const selectedColor = [...e.target.classList].find(cls => availableColours.has(cls));
-
-    if (selectedColor) {
-      createTextNote(selectedColor);
-    }
-    else {
-      createTextNote(colour);
-    }
+    const selectedColor = [...e.target.classList].find((cls) => availableColours.has(cls));
+    createTextNote(selectedColor || colour);
   });
 });
 
 function createTextNote(newColour = colour) {
-  // use base colour if none given
   const val = document.getElementById("noteArea").value;
   window.electronAPI.onCreateNote({ content: val || "Empty note", colour: newColour, type: 1 });
   hideColourButtons();
   closeOverlay();
 }
+
 // Draw Note Functions
 
-document.getElementById("drawBtn").addEventListener("click", (e) => {
-  // If the timer is active, this is the second click of a double click
+document.getElementById("drawBtn").addEventListener("click", () => {
   if (clickTimer !== null) {
     clearTimeout(clickTimer);
     clickTimer = null;
     revealColourButtons(drawColour);
   } else {
-    // Start a timer for a single click
     clickTimer = setTimeout(() => {
       clickTimer = null;
       createDrawNote();
@@ -145,22 +134,13 @@ document.getElementById("drawBtn").addEventListener("click", (e) => {
 });
 
 drawColour.forEach((button) => {
-  // creates text note with defined colour
   button.addEventListener("click", (e) => {
-    const selectedColor = [...e.target.classList].find(cls => availableColours.has(cls));
-
-    if (selectedColor) {
-      createDrawNote(selectedColor);
-    }
-    else {
-      createDrawNote(colour);
-    }
+    const selectedColor = [...e.target.classList].find((cls) => availableColours.has(cls));
+    createDrawNote(selectedColor || colour);
   });
 });
 
 function createDrawNote(newColour = colour) {
-  // use base colour if none given
-  //const val = document.getElementById('noteArea').value;
   window.electronAPI.onCreateNote({ content: null, colour: newColour, type: 2, canvas_json: null });
   hideColourButtons();
   closeOverlay();
@@ -168,36 +148,31 @@ function createDrawNote(newColour = colour) {
 
 // Paint Button Functions
 
-document.getElementById("paintBtn").addEventListener("click", (e) => {
+document.getElementById("paintBtn").addEventListener("click", () => {
   revealColourButtons(paintColour);
 });
 
 paintColour.forEach((button) => {
-  // creates text note with defined colour
   button.addEventListener("click", (e) => {
-    const selectedColor = [...e.target.classList].find(cls => availableColours.has(cls));
-
-    if (selectedColor) {
-      updateNoteColour(selectedColor);
-    }
-    else {
-      updateNoteColour(colour);
-    }
+    const selectedColor = [...e.target.classList].find((cls) => availableColours.has(cls));
+    updateNoteColour(selectedColor || colour);
     closeOverlay();
   });
 });
 
 function updateNoteColour(newColour) {
   const val = document.getElementById("noteArea").value;
-  canvasJsonData = canvas.toJSON();
-  if (currentNoteId)
+  const nextJson = canvas.toJSON();
+  setCanvasJsonData(nextJson);
+  if (currentNoteId) {
     window.electronAPI.onUpdateContent({
       id: currentNoteId,
       content: val,
       colour: newColour,
       type: type,
-      canvas_json: canvasJsonData,
+      canvas_json: nextJson,
     });
+  }
   colour = newColour;
   document.documentElement.className = "";
   document.documentElement.classList.add(colour);
@@ -206,7 +181,7 @@ function updateNoteColour(newColour) {
 
 // Overlay Functions
 
-document.getElementById("optionBtn").addEventListener("click", (e) => {
+document.getElementById("optionBtn").addEventListener("click", () => {
   if (overlay.classList.contains("show")) {
     closeOverlay();
   } else {
@@ -221,7 +196,7 @@ document.getElementById("optionBtn").addEventListener("click", (e) => {
 });
 
 function closeOverlay() {
-  if (!overlay.classList.contains("show")) return; // Return if already closed
+  if (!overlay.classList.contains("show")) return;
   overlay.style.animation = "fadeOut 0.3s ease forwards";
   document.getElementById("optionBtn").classList.add("animate");
   setTimeout(() => {
@@ -229,10 +204,10 @@ function closeOverlay() {
     document.getElementById("optionBtn").classList.remove("animate");
   }, 300);
 }
+
 // Colour Button Functions
 
 function revealColourButtons(buttonClass) {
-  // reveals only the selected buttons
   buttonClass.forEach((button) => {
     if (button.classList.contains("show")) {
       hideColourButtons(buttonClass);
@@ -244,7 +219,6 @@ function revealColourButtons(buttonClass) {
 }
 
 function hideColourButtons(buttonClass = colourButtons) {
-  // hides everything if none given
   buttonClass.forEach((button) => {
     button.style.animation = "popOut 0.15s ease forwards";
     setTimeout(() => {

@@ -1,9 +1,9 @@
-const { app, BrowserWindow, ipcMain, screen } = require("electron");
-const path = require("path");
-const crypto = require("crypto");
-const dgram = require("dgram");
-const fs = require("node:fs");
-const os = require("os");
+import { app, BrowserWindow, ipcMain, screen } from 'electron';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import dgram from 'node:dgram';
+import fs from 'node:fs';
+import os from 'node:os';
 
 // UDP Multicast Configuration
 const UDP_PORT = 41234;
@@ -23,10 +23,10 @@ let notesStore = new Map(); // In-memory store replacing the Supabase table
 let deletedNotes = new Map(); // Stores id -> timestamp of deletion
 
 
-// Check for a custom --profile=<name> argument
 const profileArg = process.argv.find((arg) => arg.startsWith("--profile="));
-if (profileArg) {
-  const profileName = profileArg.split("=")[1];
+const profileName = profileArg ? profileArg.slice("--profile=".length).trim() : null;
+
+if (profileName) {
   app.setPath("userData", path.join(app.getPath("temp"), `sticky-notes-${profileName}`));
 }
 
@@ -333,24 +333,38 @@ function initUDP() {
   });
 }
 
-const DEFAULT_DATA = { notes: {}, deletedNotes: {}, colours: [] };
+function emptyData() {
+  return { notes: {}, deletedNotes: {}, colours: [] };
+}
+
+function getProjectRoot() {
+  const appPath = path.resolve(app.getAppPath());
+  const outMain = path.join("out", "main");
+  return appPath.endsWith(outMain)
+    ? path.resolve(appPath, "..", "..")
+    : appPath;
+}
 
 function getDataPath() {
-  return profileArg
-    ? path.join(app.getPath('userData'), 'data.json')
-    : path.join(__dirname, 'data.json');
+  const baseDir = app.isPackaged ? app.getPath("userData") : getProjectRoot();
+  const dataDir = profileName
+    ? path.join(baseDir, "data", `profile-${profileName}`)
+    : path.join(baseDir, "data");
+
+  fs.mkdirSync(dataDir, { recursive: true });
+  return path.join(dataDir, "data.json");
 }
 
 function readDataFile() {
   const filePath = getDataPath();
-  if (!fs.existsSync(filePath)) return { ...DEFAULT_DATA };
+  if (!fs.existsSync(filePath)) return emptyData();
 
   try {
     const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    return { ...DEFAULT_DATA, ...parsed };
+    return { ...emptyData(), ...parsed };
   } catch (err) {
     console.error('Failed to read or parse data.json:', err);
-    return { ...DEFAULT_DATA };
+    return emptyData();
   }
 }
 
@@ -426,14 +440,18 @@ function createWindow() {
     resizable: false,
     show: false,
     webPreferences: {
-      preload: path.join(__dirname, "terminalPreload.js"),
+      preload: path.join(__dirname, "../preload/terminalPreload.js"),
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
     },
   });
 
-  mainWindow.loadFile("index.html");
+  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
+    mainWindow.loadURL(`${process.env.ELECTRON_RENDERER_URL}/terminal/index.html`);
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '../renderer/terminal/index.html'));
+  }
   mainWindow.once("ready-to-show", () => {
     mainWindow.show();
     mainWindow.setIgnoreMouseEvents(true, { forward: true });
@@ -558,15 +576,20 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
     skipTaskbar: true,
     alwaysOnTop: true,
     resizable: false,
+    show: false,
     webPreferences: {
-      preload: path.join(__dirname, "notePreload.js"),
+      preload: path.join(__dirname, "../preload/notePreload.js"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
     },
   });
 
-  win.loadFile("note.html");
+  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
+    win.loadURL(`${process.env.ELECTRON_RENDERER_URL}/note/note.html`);
+  } else {
+    win.loadFile(path.join(__dirname, '../renderer/note/note.html'));
+  }
   activeWindows.set(id, win);
   win.setAlwaysOnTop(true, "screen-saver");
 
@@ -582,6 +605,10 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
     win.webContents.send("load-note-content", latestNote);
     const colours = pullColours();
     win.webContents.send("load-colour-choice", colours);
+  });
+
+  win.once('ready-to-show', () => {
+    win.show();
   });
 
   win.on("move", () => {

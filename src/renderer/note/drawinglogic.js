@@ -1,7 +1,17 @@
-const canvas = new fabric.Canvas("drawCanvas");
+import * as fabricModule from 'fabric';
+import { currentNoteId, colour } from './notelogic.js';
+
+const fabric =
+  fabricModule.fabric ||
+  fabricModule.default?.fabric ||
+  fabricModule.default ||
+  window.fabric;
+
+export const canvas = new fabric.Canvas("drawCanvas");
 
 canvas.isDrawingMode = true;
 canvas.freeDrawingBrush.width = 3;
+
 function updateBrushColor() {
   const textColor = getComputedStyle(document.documentElement)
     .getPropertyValue('--text')
@@ -9,6 +19,7 @@ function updateBrushColor() {
 
   canvas.freeDrawingBrush.color = textColor || '#141414';
 }
+
 updateBrushColor();
 const observer = new MutationObserver(() => {
   updateBrushColor();
@@ -21,7 +32,11 @@ observer.observe(document.documentElement, {
 canvas.freeDrawingBrush.strokeLineCap = "round";
 
 let allStrokes = [];
-let canvasJsonData;
+export let canvasJsonData;
+
+export function setCanvasJsonData(data) {
+  canvasJsonData = data;
+}
 
 canvas.on("path:created", (e) => {
   const path = e.path;
