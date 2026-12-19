@@ -230,11 +230,16 @@ body {
   border-radius: 4px;
   -webkit-app-region: drag;
   cursor: default;
+  overflow: hidden;
 }
 
 .header {
+  order: -1;
   display: flex;
   justify-content: space-between;
+  min-height: 24px;
+  flex-shrink: 0;
+  user-select: none;
   -webkit-app-region: drag;
   cursor: default;
   margin-bottom: 8px;
@@ -290,6 +295,7 @@ textarea {
 #canvasContainer,
 #imageContainer {
   display: none;
+  overflow-y: auto;
 }
 
 #canvasContainer {

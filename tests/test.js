@@ -113,7 +113,7 @@ function createNote(id, content, x, y, colour, type, canvas_json) {
 }
 
 app.whenReady().then(() => {
-  createNote("main", "testing note", 250, 250, "velvet", 3, null);
+  createNote("main", null, 250, 250, "velvet", 1, null);
 });
 
 app.on("window-all-closed", () => {

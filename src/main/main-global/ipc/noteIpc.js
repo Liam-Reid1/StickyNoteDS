@@ -67,8 +67,13 @@ export function registerNoteIpc({ getTerminalWindow, noteManager }) {
           if (typeof data.content !== "string") {
             throw new Error("Invalid image data");
           }
-          updateData.content = await uploadNoteImage(data.id, data.content);
-          updateData.type = 3;
+          if (data.content) {
+            updateData.content = await uploadNoteImage(data.id, data.content);
+          }
+          else {
+            updateData.content = null;
+          }
+            updateData.type = 3;
           break;
         }
 

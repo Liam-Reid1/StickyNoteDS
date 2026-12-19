@@ -285,6 +285,10 @@ function handleGlobalEnter() {
       fullCommand.text = listColours();
       fullCommand.colour = availableColours[Math.floor(Math.random() * availableColours.length)];
       break;
+    case "help note":
+      fullCommand.text = printHelpNote();
+      fullCommand.colour = availableColours[Math.floor(Math.random() * availableColours.length)];
+      break;
   }
   fullCommand.text = fullCommand.type != 1 ? null : fullCommand.text;
   window.electronAPI.sendTerminalCommand({ ...fullCommand });
@@ -379,4 +383,27 @@ radioButtons.forEach((radio) => {
 
 function listColours() {
   return("Available colours:\n" + availableColours.join(", "));
+}
+
+function printHelpNote() {
+  return(`
+Sticky Notes Help
+
+You can create three types of notes: Text, Draw, and Image. Drag any note to move it around the screen.
+
+Buttons & Controls
+
++: Creates a new note of the same type as the current note.
+
+Gear: Opens the options overlay. Press the gear icon again to close it.
+
+Eraser: Clears the drawing or image from the note.
+
+X: Deletes the note.
+
+Inside the Gear Overlay...
+
+Paint brush: Repaints the current note with a different colour.
+
+Other note types: Click an option to create a Text, Draw, or Image note. Double-click an option to create that note with a different colour.`)
 }

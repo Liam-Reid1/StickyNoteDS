@@ -8,12 +8,7 @@
     />
   </head>
   <body>
-    <div class="header">
-      <button type="button" class="close-btn" id="closeBtn">[ X ]</button>
-      <button type="button" class="clear-btn" id="clearBtn">
-        <i class="fa fa-eraser" aria-hidden="true"></i>
-      </button>
-    </div>
+    
     <div id="imageContainer">
       <p class="instructions">Drag &amp; Drop file or click to select</p>
       <p class="instructions">Only .jpeg, .png, .gif images allowed</p>
@@ -29,7 +24,15 @@
     <div id="canvasContainer">
       <canvas id="drawCanvas"></canvas>
     </div>
+
     <textarea id="noteArea" placeholder="Type something..." spellcheck="false"></textarea>
+
+    <div class="header">
+      <button type="button" class="close-btn" id="closeBtn">[ X ]</button>
+      <button type="button" class="clear-btn" id="clearBtn">
+        <i class="fa fa-eraser" aria-hidden="true"></i>
+      </button>
+    </div>
     <div class="footer colour-choice">
       <button type="button" class="option-btn" id="optionBtn" title="Options">
         <i class="fa fa-cog"></i>

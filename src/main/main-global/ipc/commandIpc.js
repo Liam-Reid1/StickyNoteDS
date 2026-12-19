@@ -28,12 +28,7 @@ export function registerCommandIpc({ getTerminalWindow, noteManager }) {
       switch (baseCommand) {
         case "help":
         case "help colour":
-          event.reply(
-            "execute-custom-command-success",
-            "Commands: create, show, hide, clear, delete, wipe, center, scatter, recolour",
-          );
-          return;
-
+        case "help note":
         case "create":
           await insertNote(normalizeNoteInput(command));
           event.reply("execute-custom-command-success", "Note created successfully.");
