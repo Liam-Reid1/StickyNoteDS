@@ -7,7 +7,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           'main-global/index': resolve(__dirname, 'src/main/main-global/index.js'),
-          'main-lan': resolve(__dirname, 'src/main/main-lan.js')
+          'main-lan': resolve(__dirname, 'src/main/main-lan/index.js')
         }
       }
     }
