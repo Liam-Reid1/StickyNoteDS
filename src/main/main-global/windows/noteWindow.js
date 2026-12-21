@@ -29,7 +29,7 @@ export function createNoteManager({ onMove }) {
       resizable: false,
       show: false,
       webPreferences: {
-        preload: path.join(__dirname, "../../preload/notePreload.js"),
+        preload: path.join(__dirname, "../preload/notePreload.js"),
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
@@ -39,7 +39,7 @@ export function createNoteManager({ onMove }) {
     if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
       win.loadURL(`${process.env.ELECTRON_RENDERER_URL}/note/note.html`);
     } else {
-      win.loadFile(path.join(__dirname, "../../renderer/note/note.html"));
+      win.loadFile(path.join(__dirname, "../renderer/note/note.html"));
     }
 
     activeWindows.set(id, win);

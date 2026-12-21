@@ -1,28 +1,42 @@
 import { app } from "electron";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { profileName } from "./config.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULT_DATA = { notes: {}, deletedNotes: {}, colours: [] };
+let cachedColours = null;
+
+function emptyData() {
+  return { notes: {}, deletedNotes: {}, colours: [] };
+}
+
+function getProjectRoot() {
+  const appPath = path.resolve(app.getAppPath());
+  const outMain = path.join("out", "main");
+  return appPath.endsWith(outMain)
+    ? path.resolve(appPath, "..", "..")
+    : appPath;
+}
 
 function getDataPath() {
-  return profileName
-    ? path.join(app.getPath("userData"), "data", "data.json")
-    : path.join(__dirname, "../../data/data.json");
+  const baseDir = app.isPackaged ? app.getPath("userData") : getProjectRoot();
+  const dataDir = profileName
+    ? path.join(baseDir, "data", `profile-${profileName}`)
+    : path.join(baseDir, "data");
+
+  fs.mkdirSync(dataDir, { recursive: true });
+  return path.join(dataDir, "data.json");
 }
 
 function readDataFile() {
   const filePath = getDataPath();
-  if (!fs.existsSync(filePath)) return { ...DEFAULT_DATA };
+  if (!fs.existsSync(filePath)) return emptyData();
 
   try {
     const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
-    return { ...DEFAULT_DATA, ...parsed };
+    return { ...emptyData(), ...parsed };
   } catch (err) {
     console.error("Failed to read or parse data.json:", err);
-    return { ...DEFAULT_DATA };
+    return emptyData();
   }
 }
 
@@ -32,25 +46,26 @@ function writeDataFile(data) {
   fs.writeFileSync(filePath, JSON.stringify(data, null, 2), "utf8");
 }
 
-let cachedColours = null;
-
 export function pullColours() {
   if (cachedColours === null) {
     const fullData = readDataFile();
     cachedColours = Array.isArray(fullData.colours) ? fullData.colours : [];
   }
-  return cachedColours;
+  return [...cachedColours];
 }
 
 export function pushColours(colour) {
+  if (!colour) return;
   const fullData = readDataFile();
   const colours = Array.isArray(fullData.colours) ? fullData.colours : [];
 
-  fullData.colours = [colour, ...colours.filter((c) => c !== colour)].slice(0, 4);
+  cachedColours = [colour, ...colours.filter((c) => c !== colour)].slice(0, 4);
+  fullData.colours = cachedColours;
   writeDataFile(fullData);
 }
 
 export function clearColours() {
+  cachedColours = [];
   if (!fs.existsSync(getDataPath())) return;
 
   const fullData = readDataFile();

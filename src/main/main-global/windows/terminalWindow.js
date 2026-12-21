@@ -25,7 +25,7 @@ export function createTerminalWindow() {
     resizable: false,
     show: false,
     webPreferences: {
-      preload: path.join(__dirname, "../../preload/terminalPreload.js"),
+      preload: path.join(__dirname, "../preload/terminalPreload.js"),
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
@@ -35,7 +35,7 @@ export function createTerminalWindow() {
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
     mainWindow.loadURL(`${process.env.ELECTRON_RENDERER_URL}/terminal/index.html`);
   } else {
-    mainWindow.loadFile(path.join(__dirname, "../../renderer/terminal/index.html"));
+    mainWindow.loadFile(path.join(__dirname, "../renderer/terminal/index.html"));
   }
 
   mainWindow.once("ready-to-show", () => {

@@ -2,7 +2,7 @@
   "name": "stickynotetets",
   "version": "1.0.0",
   "description": "",
-  "main": "out/main/main-global/index.js",
+  "main": "out/main/main-global.js",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",

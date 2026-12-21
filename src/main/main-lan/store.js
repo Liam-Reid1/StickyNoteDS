@@ -52,10 +52,11 @@ export function pullColours() {
     const fullData = readDataFile();
     cachedColours = Array.isArray(fullData.colours) ? fullData.colours : [];
   }
-  return cachedColours;
+  return [...cachedColours];
 }
 
 export function pushColours(colour) {
+  if (!colour) return;
   const fullData = readDataFile();
   const colours = Array.isArray(fullData.colours) ? fullData.colours : [];
 
