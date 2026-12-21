@@ -3,25 +3,25 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('electronAPI', {
   enableClickThrough: () => ipcRenderer.send('enable-click-through'),
   disableClickThrough: () => ipcRenderer.send('disable-click-through'),
-  
+
   onCreateNote: (data) => ipcRenderer.invoke('create-new-note', {
-    content: String(data?.content ?? ''),
+    content: data?.content == null ? null : String(data.content),
     colour: String(data?.colour ?? 'yellow'),
     type: Number(data?.type ?? 1),
-    canvas_json: data?.canvas_json ?? null
+    canvas_json: data?.canvas_json ?? null,
   }),
-  
+
   onDeleteNote: (id) => {
     if (typeof id !== 'string' && typeof id !== 'number') return;
     return ipcRenderer.invoke('close-and-delete-note', id);
   },
-  
+
   onUpdateContent: (data) => ipcRenderer.invoke('update-note-content', {
     id: data?.id,
-    content: String(data?.content ?? ''),
+    content: data?.content == null ? null : String(data.content),
     colour: String(data?.colour ?? 'yellow'),
     type: Number(data?.type ?? 1),
-    canvas_json: data?.canvas_json ?? null
+    canvas_json: data?.canvas_json ?? null,
   }),
 
   onLoadContent: (callback) => {
@@ -34,5 +34,5 @@ contextBridge.exposeInMainWorld('electronAPI', {
     const sub = (_event, data) => callback(data);
     ipcRenderer.on('load-colour-choice', sub);
     return () => ipcRenderer.removeListener('load-colour-choice', sub);
-  }
+  },
 });

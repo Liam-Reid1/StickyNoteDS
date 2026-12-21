@@ -1,10 +1,18 @@
+import crypto from "node:crypto";
 import dgram from "node:dgram";
 import os from "node:os";
-import { INSTANCE_ID, MULTICAST_ADDR, UDP_PORT } from "./config.js";
+import { INSTANCE_ID, MAX_IMAGE_LENGTH, MULTICAST_ADDR, UDP_PORT } from "./config.js";
 import { deletedNotes, notesStore } from "./state.js";
 import { syncData } from "./store.js";
 
 const udpSocket = dgram.createSocket({ type: "udp4", reuseAddr: true });
+
+const MAX_DGRAM_BYTES = 60000; // 65,507-byte IPv4 UDP limit
+const CHUNK_CHARS = 48000;
+const CHUNK_TTL_MS = 15000;
+const MAX_CHUNKS = Math.ceil((MAX_IMAGE_LENGTH * 2) / CHUNK_CHARS);
+
+const incomingChunks = new Map();
 
 function getLocalIPs() {
   const interfaces = os.networkInterfaces();
@@ -19,25 +27,98 @@ function getLocalIPs() {
   return ips;
 }
 
-export function broadcastUDP(action, payload) {
-  const message = Buffer.from(
-    JSON.stringify({
-      sender: INSTANCE_ID,
-      action,
-      payload,
-    }),
-  );
-
+function sendRawDatagram(buffer) {
   getLocalIPs().forEach((ip) => {
     try {
       udpSocket.setMulticastInterface(ip);
-      udpSocket.send(message, 0, message.length, UDP_PORT, MULTICAST_ADDR, (err) => {
+      udpSocket.send(buffer, 0, buffer.length, UDP_PORT, MULTICAST_ADDR, (err) => {
         if (err) console.error(`UDP Broadcast Error on ${ip}:`, err);
       });
     } catch (err) {
       console.error(`UDP Interface Error on ${ip}:`, err.message);
     }
   });
+}
+
+export function broadcastUDP(action, payload) {
+  const envelope = JSON.stringify({
+    sender: INSTANCE_ID,
+    action,
+    payload,
+  });
+  const message = Buffer.from(envelope, "utf8");
+
+  if (message.length <= MAX_DGRAM_BYTES) {
+    sendRawDatagram(message);
+    return;
+  }
+
+  const encoded = message.toString("base64");
+  const total = Math.ceil(encoded.length / CHUNK_CHARS);
+  const transferId = crypto.randomUUID();
+
+  for (let index = 0; index < total; index += 1) {
+    const chunk = encoded.slice(index * CHUNK_CHARS, (index + 1) * CHUNK_CHARS);
+    const frame = Buffer.from(
+      JSON.stringify({
+        sender: INSTANCE_ID,
+        action: "__CHUNK__",
+        payload: { transferId, index, total, chunk },
+      }),
+      "utf8",
+    );
+    sendRawDatagram(frame);
+  }
+}
+
+function pruneExpiredChunks() {
+  const cutoff = Date.now() - CHUNK_TTL_MS;
+  for (const [transferId, entry] of incomingChunks) {
+    if (entry.createdAt < cutoff) {
+      incomingChunks.delete(transferId);
+    }
+  }
+}
+
+function collectChunk(payload) {
+  pruneExpiredChunks();
+  const { transferId, index, total, chunk } = payload || {};
+  if (
+    typeof transferId !== "string" ||
+    !Number.isInteger(index) ||
+    !Number.isInteger(total) ||
+    total <= 0 ||
+    total > MAX_CHUNKS ||
+    index < 0 ||
+    index >= total ||
+    typeof chunk !== "string"
+  ) {
+    return null;
+  }
+
+  let entry = incomingChunks.get(transferId);
+  if (!entry) {
+    entry = {
+      total,
+      received: 0,
+      parts: new Array(total),
+      createdAt: Date.now(),
+    };
+    incomingChunks.set(transferId, entry);
+  }
+
+  if (entry.parts[index] === undefined) {
+    entry.parts[index] = chunk;
+    entry.received += 1;
+  }
+
+  if (entry.received < entry.total) {
+    return null;
+  }
+
+  incomingChunks.delete(transferId);
+  const raw = Buffer.from(entry.parts.join(""), "base64").toString("utf8");
+  return JSON.parse(raw);
 }
 
 function reconcileSyncPayload(payload, noteManager) {
@@ -131,10 +212,16 @@ export function initUDP({ noteManager }) {
 
   udpSocket.on("message", (msg) => {
     try {
-      const data = JSON.parse(msg.toString());
+      let data = JSON.parse(msg.toString("utf8"));
       if (data.sender === INSTANCE_ID) return;
 
+      if (data.action === "__CHUNK__") {
+        data = collectChunk(data.payload);
+        if (!data || data.sender === INSTANCE_ID) return;
+      }
+
       const { action, payload } = data;
+
 
       switch (action) {
         case "INSERT":

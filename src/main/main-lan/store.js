@@ -30,63 +30,87 @@ function getDataPath() {
 
 function readDataFile() {
   const filePath = getDataPath();
-  if (!fs.existsSync(filePath)) return emptyData();
+  if (!fs.existsSync(filePath)) return { data: emptyData(), readable: true };
 
   try {
-    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
-    return { ...emptyData(), ...parsed };
+    const raw = fs.readFileSync(filePath, "utf8");
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("data.json root is not an object");
+    }
+    return {
+      data: {
+        ...parsed,
+        notes: parsed.notes ?? {},
+        deletedNotes: parsed.deletedNotes ?? {},
+        colours: Array.isArray(parsed.colours) ? parsed.colours : [],
+      },
+      readable: true,
+    };
   } catch (err) {
     console.error("Failed to read or parse data.json:", err);
-    return emptyData();
+    return { data: emptyData(), readable: false };
   }
 }
 
 function writeDataFile(data) {
   const filePath = getDataPath();
+  const tempPath = `${filePath}.${process.pid}.tmp`;
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, JSON.stringify(data, null, 2), "utf8");
+  fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), "utf8");
+  fs.renameSync(tempPath, filePath);
 }
 
 export function pullColours() {
   if (cachedColours === null) {
-    const fullData = readDataFile();
-    cachedColours = Array.isArray(fullData.colours) ? fullData.colours : [];
+    const { data } = readDataFile();
+    cachedColours = Array.isArray(data.colours) ? data.colours : [];
   }
   return [...cachedColours];
 }
 
 export function pushColours(colour) {
   if (!colour) return;
-  const fullData = readDataFile();
-  const colours = Array.isArray(fullData.colours) ? fullData.colours : [];
+  const { data, readable } = readDataFile();
+  if (!readable) return;
 
+  const colours = Array.isArray(data.colours) ? data.colours : [];
   cachedColours = [colour, ...colours.filter((c) => c !== colour)].slice(0, 4);
-  fullData.colours = cachedColours;
-  writeDataFile(fullData);
+  writeDataFile({
+    ...data,
+    colours: cachedColours,
+  });
 }
 
 export function clearColours() {
   cachedColours = [];
   if (!fs.existsSync(getDataPath())) return;
 
-  const fullData = readDataFile();
-  fullData.colours = [];
-  writeDataFile(fullData);
+  const { data, readable } = readDataFile();
+  if (!readable) return;
+
+  writeDataFile({
+    ...data,
+    colours: [],
+  });
 }
 
 export function syncData() {
   pruneDeletedNotes();
-  const fullData = readDataFile();
+  const { data, readable } = readDataFile();
+  if (!readable) return;
 
-  fullData.notes = Object.fromEntries(notesStore);
-  fullData.deletedNotes = Object.fromEntries(deletedNotes);
-  writeDataFile(fullData);
+  writeDataFile({
+    ...data,
+    notes: Object.fromEntries(notesStore),
+    deletedNotes: Object.fromEntries(deletedNotes),
+  });
 }
 
 export function loadPersistedNotes() {
-  const fullData = readDataFile();
-  cachedColours = Array.isArray(fullData.colours) ? fullData.colours : [];
-  replaceStateMaps(fullData.notes || {}, fullData.deletedNotes || {});
+  const { data } = readDataFile();
+  cachedColours = Array.isArray(data.colours) ? data.colours : [];
+  replaceStateMaps(data.notes || {}, data.deletedNotes || {});
 
   const validRows = [];
   notesStore.forEach((row) => {

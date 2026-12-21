@@ -6,6 +6,7 @@ const previewContainer = document.querySelector("#displayContainer");
 const clearBtn = document.querySelector("#clearBtn");
 const error = document.querySelector(".error");
 const allowedImageTypes = ["image/jpeg", "image/gif", "image/png"];
+const MAX_RAW_IMAGE_BYTES = 3.5 * 1024 * 1024; // Stays under 5 MB after base64 encoding
 let errorTimeoutId;
 
 export let imageData = null;
@@ -52,19 +53,44 @@ function previewFile(files) {
     return false;
   }
 
+  if (file.size > MAX_RAW_IMAGE_BYTES) {
+    showError("Image must be 3.5 MB or smaller");
+    fileInput.value = "";
+    return false;
+  }
+
   const reader = new FileReader();
-  reader.onload = function () {
-    imageData = this.result;
+  reader.onload = async function () {
+    const previousImage = imageData;
+    const nextImage = this.result;
+    imageData = nextImage;
     renderImagePreview(imageData, file.name);
 
     if (currentNoteId) {
-      window.electronAPI.onUpdateContent({
-        id: currentNoteId,
-        content: imageData,
-        colour: colour,
-        type: 3,
-      });
+      try {
+        const res = await window.electronAPI.onUpdateContent({
+          id: currentNoteId,
+          content: nextImage,
+          colour: colour,
+          type: 3,
+        });
+        if (res && res.success === false) {
+          imageData = previousImage;
+          renderImagePreview(previousImage);
+          fileInput.value = "";
+          showError(res.error || "Failed to save image");
+        }
+      } catch (err) {
+        imageData = previousImage;
+        renderImagePreview(previousImage);
+        fileInput.value = "";
+        showError(err?.message || "Failed to save image");
+      }
     }
+  };
+  reader.onerror = function () {
+    fileInput.value = "";
+    showError("Could not read image file");
   };
   reader.readAsDataURL(file);
 }
@@ -74,20 +100,32 @@ fileInput.addEventListener("change", () => {
 });
 
 if (clearBtn) {
-  clearBtn.addEventListener("click", () => {
+  clearBtn.addEventListener("click", async () => {
     if (type == 3) {
+      const previousImage = imageData;
       imageData = null;
       previewContainer.innerHTML = "";
       fileInput.value = "";
       error.style.display = "none";
 
       if (currentNoteId) {
-        window.electronAPI.onUpdateContent({
-          id: currentNoteId,
-          content: null,
-          colour: colour,
-          type: 3,
-        });
+        try {
+          const res = await window.electronAPI.onUpdateContent({
+            id: currentNoteId,
+            content: null,
+            colour: colour,
+            type: 3,
+          });
+          if (res && res.success === false) {
+            imageData = previousImage;
+            renderImagePreview(previousImage);
+            showError(res.error || "Failed to clear image");
+          }
+        } catch (err) {
+          imageData = previousImage;
+          renderImagePreview(previousImage);
+          showError(err?.message || "Failed to clear image");
+        }
       }
     }
   });

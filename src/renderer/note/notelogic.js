@@ -2,7 +2,7 @@ import './notestyle.css';
 import 'font-awesome/css/font-awesome.min.css';
 import { availableColours } from './colourlogic.js';
 import { canvas, setCanvasJsonData } from './drawinglogic.js';
-import { renderImagePreview } from './imagelogic.js';
+import { imageData, setImageData } from './imagelogic.js';
 
 export let currentNoteId = null;
 let clickTimer = null;
@@ -41,9 +41,7 @@ window.electronAPI.onLoadContent((data) => {
     noteArea.value = null;
     document.getElementById("clearBtn").style.display = "inline-block";
     imageContainer.style.display = "flex";
-    if (data.content) {
-      renderImagePreview(data.content, "Sticky note image");
-    }
+    setImageData(data.content);
   }
 });
 
@@ -97,6 +95,8 @@ addColour.forEach((button) => {
       case 2:
         createDrawNote(selectedColor);
         break;
+      case 3:
+        createImageNote(selectedColor);
     }
   });
 });
