@@ -1,5 +1,5 @@
 import "./config.js";
-import { app } from "electron";
+import { app, ipcMain } from "electron";
 import { registerCommandIpc } from "./ipc/commandIpc.js";
 import { registerNoteIpc } from "./ipc/noteIpc.js";
 import { registerTerminalIpc } from "./ipc/terminalIpc.js";
@@ -30,4 +30,8 @@ app.on("web-contents-created", (_event, contents) => {
     event.preventDefault();
   });
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
+});
+
+ipcMain.on("lan-pairing:is-lan", (event) => {
+  event.returnValue = false;
 });

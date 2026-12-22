@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 });
 
 contextBridge.exposeInMainWorld('lanPairing', {
+  isLan: ipcRenderer.sendSync('lan-pairing:is-lan'),
   onPrompt: (handler) => {
     if (typeof handler !== 'function') return () => {};
     const listener = (_event, data) => handler(data);

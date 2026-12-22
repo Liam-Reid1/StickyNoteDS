@@ -137,3 +137,7 @@ app.on("web-contents-created", (_event, contents) => {
   });
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
 });
+
+ipcMain.on("lan-pairing:is-lan", (event) => {
+  event.returnValue = true;
+});

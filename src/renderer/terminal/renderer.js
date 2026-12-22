@@ -20,6 +20,8 @@ const textTerminal = document.getElementById("textTerminal");
 const radioButtons = document.querySelectorAll('input[name="choice"]');
 const typeContainer = document.getElementById("typeContainer");
 
+const isLanMode = Boolean(window.lanPairing?.isLan);
+
 const availableCommands = [
   "create",
   "show",
@@ -30,8 +32,7 @@ const availableCommands = [
   "center",
   "scatter",
   "recolour",
-  "pair",
-  "pair reset",
+  ...(isLanMode ? ["pair", "pair reset"] : []),
   "help",
   "help note",
   "help colour"
@@ -451,7 +452,7 @@ function checkCommand(currentCommand = getCommandBuffer()) {
   } else if (trimmed === "delete" || trimmed === "recolour") {
     colourTerminal.classList.add("visible");
     colourFitAddon.fit();
-  } else if (trimmed === "pair") {
+  } else if (trimmed === "pair" && isLanMode) {
     textTerminalInstance.setPrompt("pin? ");
     textTerminalInstance.setBuffer(textTerminalInstance.getBuffer());
     textTerminal.classList.add("visible");
