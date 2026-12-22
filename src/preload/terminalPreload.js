@@ -24,3 +24,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('execute-custom-command-error', sub);
   }
 });
+
+contextBridge.exposeInMainWorld('lanPairing', {
+  onPrompt: (handler) => {
+    if (typeof handler !== 'function') return () => {};
+    const listener = (_event, data) => handler(data);
+    ipcRenderer.on('lan-pairing:prompt', listener);
+    return () => ipcRenderer.removeListener('lan-pairing:prompt', listener);
+  },
+  submit: (code) => ipcRenderer.invoke('lan-pairing:submit', String(code ?? '').slice(0, 16))
+});

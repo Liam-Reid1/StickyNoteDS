@@ -4,6 +4,10 @@ import './terminalstyle.css';
 import '@xterm/xterm/css/xterm.css';
 import 'font-awesome/css/font-awesome.min.css';
 
+let isPairingOpen = false;
+let resolveFirstLaunchPairing = null;
+let suggestedPairingCode = "";
+
 const container = document.getElementById("app-container");
 const openBtn = document.getElementById("openBtn");
 const closeBtn = document.getElementById("closeBtn");
@@ -26,7 +30,9 @@ const availableCommands = [
   "center",
   "scatter",
   "recolour",
-  "help", 
+  "pair",
+  "pair reset",
+  "help",
   "help note",
   "help colour"
 ];
@@ -64,7 +70,7 @@ container.addEventListener("mouseenter", () => {
 });
 
 container.addEventListener("mouseleave", () => {
-  // Only restore click-through if it's not expanded yet
+  if (isPairingOpen) return;
   if (!container.classList.contains("expanded")) {
     window.electronAPI.enableClickThrough();
   }
@@ -83,7 +89,6 @@ container.addEventListener("click", (event) => {
     (item, index) => index === 0 || item.container.classList.contains("visible"),
   );
 
-  // If the click happened inside any visible terminal, let that terminal keep focus
   if (visibleTerminals.some(({ container: termEl }) => termEl.contains(event.target))) {
     return;
   }
@@ -91,9 +96,8 @@ container.addEventListener("click", (event) => {
   visibleTerminals.at(-1).term.focus();
 });
 
-// Trigger the growth animation smoothly using CSS
 openBtn.addEventListener("click", () => {
-  window.electronAPI.disableClickThrough(); // lock mouse focus permanently now
+  window.electronAPI.disableClickThrough();
   container.classList.add("expanded");
   setTimeout(() => {
     document.getElementById("terminalContainer").style.display = "block";
@@ -102,22 +106,26 @@ openBtn.addEventListener("click", () => {
     }, 50);
   }, 300);
 });
+
 minimizeBtn.addEventListener("click", () => {
+  if (isPairingOpen) return;
   container.classList.remove("expanded");
   document.getElementById("terminalContainer").style.display = "none";
 });
+
 closeBtn.addEventListener("click", () => {
   window.electronAPI.onCloseTerminal();
 });
 
-// Helper function to create, open, and fit any xterm.js terminal
-const defaultCommand = { command: "", type: "1", colour: "yellow", text: "New note" };
+const defaultCommand = { command: "", type: "1", colour: "yellow", text: "New note", pairCode: "" };
 let fullCommand = { ...defaultCommand };
 
 function createTerminal(containerElement, config = {}) {
   const {
     prompt = "> ",
     maxLength = 16,
+    getMaxLength = () => maxLength,
+    allowChar = (ch) => ch >= String.fromCharCode(32) && ch <= String.fromCharCode(126),
     suggestions = [],
     onInput = () => {},
     onEnter = () => {},
@@ -128,7 +136,6 @@ function createTerminal(containerElement, config = {}) {
   const defaultOptions = { cursorBlink: true, rows: 10, theme: { background: "#1e1e1e" } };
   const term = new Terminal(defaultOptions);
   const fitAddon = new FitAddon();
-
 
   term.open(containerElement);
   term.loadAddon(fitAddon);
@@ -175,12 +182,33 @@ function createTerminal(containerElement, config = {}) {
     }
   }
 
+  let currentPrompt = prompt;
+
+  function setPrompt(nextPrompt) {
+    if (currentPrompt === nextPrompt) return;
+    currentPrompt = nextPrompt;
+    setBuffer(buffer);
+  }
+
+  function setBuffer(val) {
+    clearPreview();
+    buffer = [...String(val ?? "")]
+      .filter((ch) => allowChar(ch))
+      .join("")
+      .slice(0, getMaxLength());
+    cursor = buffer.length;
+    term.clear();
+    term.write("\r\x1b[K" + currentPrompt + buffer);
+    onInput(buffer);
+  }
+
   function reset() {
     clearPreview();
     buffer = "";
     cursor = 0;
+    currentPrompt = prompt;
     term.clear();
-    term.write("\r\x1b[K" + prompt);
+    term.write("\r\x1b[K" + currentPrompt);
   }
 
   term.onData((e) => {
@@ -194,10 +222,8 @@ function createTerminal(containerElement, config = {}) {
       case "\u007F": // Backspace
         if (cursor > 0) {
           clearPreview();
-          // Remove the character right before the cursor
           buffer = buffer.slice(0, cursor - 1) + buffer.slice(cursor);
           cursor--;
-          // Move terminal cursor left, redraw the rest of the line + trailing space, then move back
           const tail = buffer.slice(cursor);
           term.write("\b" + tail + " " + "\x1b[D".repeat(tail.length + 1));
           suggest();
@@ -217,6 +243,7 @@ function createTerminal(containerElement, config = {}) {
       case "\x1b[B": // Down Arrow
         onDown();
         break;
+
       case "\x1b[C": // Right Arrow
         if (cursor < buffer.length) {
           cursor++;
@@ -230,32 +257,39 @@ function createTerminal(containerElement, config = {}) {
           term.write("\x1b[D");
         }
         break;
+
       case "\x1b": // Esc
-        container.classList.remove("expanded"); // mimimize terminal
+        if (isPairingOpen) break;
+        container.classList.remove("expanded");
         document.getElementById("terminalContainer").style.display = "none";
         break;
 
-      default: // Printable characters
-        if (e >= String.fromCharCode(32) && e <= String.fromCharCode(126)) {
-          if (buffer.length >= maxLength) break;
-          clearPreview();
-
-          // Insert character at the current cursor position
-          buffer = buffer.slice(0, cursor) + e + buffer.slice(cursor);
-
-          // Write the new character + everything after it, then move cursor back to position
-          const tail = buffer.slice(cursor + 1);
-          term.write(e + tail + "\x1b[D".repeat(tail.length));
-          cursor++;
-
+      default: { // Printable characters
+        let inserted = false;
+        const limit = getMaxLength();
+        for (const ch of e) {
+          if (allowChar(ch)) {
+            if (buffer.length >= limit) break;
+            if (!inserted) {
+              clearPreview();
+              inserted = true;
+            }
+            buffer = buffer.slice(0, cursor) + ch + buffer.slice(cursor);
+            const tail = buffer.slice(cursor + 1);
+            term.write(ch + tail + "\x1b[D".repeat(tail.length));
+            cursor++;
+          }
+        }
+        if (inserted) {
           suggest();
           onInput(buffer);
         }
         break;
+      }
     }
   });
 
-  return { term, fitAddon, getBuffer: () => buffer, reset };
+  return { term, fitAddon, getBuffer: () => buffer, setBuffer, setPrompt, reset };
 }
 
 function moveFocus(currentTerm, direction) {
@@ -278,20 +312,54 @@ function moveFocus(currentTerm, direction) {
   }
 }
 
-function handleGlobalEnter() {
-  switch(fullCommand.command.trim()) {
-    case "help": fullCommand.text = "add help text here"; break;
-    case "help colour": 
-      fullCommand.text = listColours();
-      fullCommand.colour = availableColours[Math.floor(Math.random() * availableColours.length)];
-      break;
-    case "help note":
-      fullCommand.text = printHelpNote();
-      fullCommand.colour = availableColours[Math.floor(Math.random() * availableColours.length)];
-      break;
+async function handlePairSubmit() {
+  const candidate = textTerminalInstance.getBuffer().trim() || suggestedPairingCode;
+  if (!window.lanPairing || !candidate) return false;
+
+  const res = await window.lanPairing.submit(candidate);
+  if (!res.ok) {
+    textTerm.write(`\r\n\x1b[31m${res.error}\x1b[0m\r\npin? `);
+    textTerminalInstance.setPrompt("pin? ");
+    textTerminalInstance.setBuffer("");
+    return false;
   }
-  fullCommand.text = fullCommand.type != 1 ? null : fullCommand.text;
-  window.electronAPI.sendTerminalCommand({ ...fullCommand });
+
+
+  isPairingOpen = false;
+  suggestedPairingCode = "";
+  const done = resolveFirstLaunchPairing;
+  resolveFirstLaunchPairing = null;
+  done?.();
+  return true;
+}
+
+async function handleGlobalEnter() {
+  const cmd = fullCommand.command.trim();
+
+  if (cmd === "pair" && (isPairingOpen || textTerminalInstance.getBuffer().trim())) {
+    const ok = await handlePairSubmit();
+    if (!ok) return;
+  } else {
+    switch (cmd) {
+      case "help":
+        fullCommand.text = "add help text here";
+        break;
+      case "help colour":
+        fullCommand.text = listColours();
+        fullCommand.colour = availableColours[Math.floor(Math.random() * availableColours.length)];
+        break;
+      case "help note":
+        fullCommand.text = printHelpNote();
+        fullCommand.colour = availableColours[Math.floor(Math.random() * availableColours.length)];
+        break;
+      case "pair":
+        fullCommand.type = "1";
+        fullCommand.colour = availableColours[Math.floor(Math.random() * 13)];;
+        break;
+    }
+    fullCommand.text = fullCommand.type != 1 ? null : fullCommand.text;
+    window.electronAPI.sendTerminalCommand({ ...fullCommand });
+  }
 
   commandTerminalInstance.reset();
   colourTerminalInstance.reset();
@@ -306,7 +374,7 @@ function handleGlobalEnter() {
   commandTerminalInstance.term.focus();
 }
 
-const commandTerminalInstance = createTerminal(document.getElementById("commandTerminal"), {
+const commandTerminalInstance = createTerminal(commandTerminal, {
   prompt: "> ",
   maxLength: 16,
   suggestions: availableCommands,
@@ -320,7 +388,7 @@ const commandTerminalInstance = createTerminal(document.getElementById("commandT
 });
 const { term: commandTerm, getBuffer: getCommandBuffer } = commandTerminalInstance;
 
-const colourTerminalInstance = createTerminal(document.getElementById("colourTerminal"), {
+const colourTerminalInstance = createTerminal(colourTerminal, {
   prompt: "colour? ",
   maxLength: 11,
   suggestions: availableColours,
@@ -332,9 +400,14 @@ const colourTerminalInstance = createTerminal(document.getElementById("colourTer
   onDown: () => moveFocus(colourTerm, 1),
 });
 
-const textTerminalInstance = createTerminal(document.getElementById("textTerminal"), {
+const textTerminalInstance = createTerminal(textTerminal, {
   prompt: "text? ",
   maxLength: 113,
+  getMaxLength: () => (fullCommand.command.trim() === "pair" ? 6 : 113),
+  allowChar: (ch) =>
+    fullCommand.command.trim() === "pair"
+      ? ch >= "0" && ch <= "9"
+      : ch >= String.fromCharCode(32) && ch <= String.fromCharCode(126),
   onInput: (val) => {
     fullCommand.text = val || "New note";
   },
@@ -347,31 +420,64 @@ const { term: colourTerm, fitAddon: colourFitAddon } = colourTerminalInstance;
 
 const { term: textTerm, fitAddon: textFitAddon } = textTerminalInstance;
 
-function checkCommand(currentCommand = getCommandBuffer()) {
-  if (currentCommand.trim() === "create") {
-    typeContainer.classList.add("visible");
+let lastCommand = "";
 
+function checkCommand(currentCommand = getCommandBuffer()) {
+  const trimmed = currentCommand.trim();
+  const switchedPairMode =
+    (trimmed === "pair") !== (lastCommand === "pair");
+  lastCommand = trimmed;
+
+  if (switchedPairMode) {
+    textTerminalInstance.reset();
+    fullCommand.text = defaultCommand.text;
+  }
+
+  typeContainer.classList.remove("visible");
+  colourTerminal.classList.remove("visible");
+  textTerminal.classList.remove("visible");
+
+  if (trimmed === "create") {
+    typeContainer.classList.add("visible");
     colourTerminal.classList.add("visible");
     colourFitAddon.fit();
 
     if (fullCommand.type === "1") {
+      textTerminalInstance.setPrompt("text? ");
+      textTerminalInstance.setBuffer(textTerminalInstance.getBuffer());
       textTerminal.classList.add("visible");
       textFitAddon.fit();
-    } else {
-      textTerminal.classList.remove("visible");
     }
-  } else if (currentCommand.trim() === "delete") {
+  } else if (trimmed === "delete" || trimmed === "recolour") {
     colourTerminal.classList.add("visible");
     colourFitAddon.fit();
-  } else if (currentCommand.trim() === "recolour") {
-    colourTerminal.classList.add("visible");
-    colourFitAddon.fit();
-  } else {
-    typeContainer.classList.remove("visible");
-    colourTerminal.classList.remove("visible");
-    textTerminal.classList.remove("visible");
+  } else if (trimmed === "pair") {
+    textTerminalInstance.setPrompt("pin? ");
+    textTerminalInstance.setBuffer(textTerminalInstance.getBuffer());
+    textTerminal.classList.add("visible");
+    textFitAddon.fit();
   }
 }
+
+window.lanPairing?.onPrompt(({ suggestedCode }) => {
+  return new Promise((resolve) => {
+    isPairingOpen = true;
+    suggestedPairingCode = suggestedCode;
+    resolveFirstLaunchPairing = resolve;
+
+    window.electronAPI.disableClickThrough();
+    container.classList.add("expanded");
+    document.getElementById("terminalContainer").style.display = "block";
+
+    setTimeout(() => {
+      commandTerminalInstance.setBuffer("pair");
+      textTerminalInstance.setPrompt("pin? ");
+      textTerminalInstance.setBuffer(suggestedCode);
+      textFitAddon.fit();
+      textTerm.focus();
+    }, 320);
+  });
+});
 
 radioButtons.forEach((radio) => {
   radio.addEventListener("click", (event) => {

@@ -1,10 +1,18 @@
+import crypto from "node:crypto";
 import { ipcMain } from "electron";
 import { normalizeColour, normalizeNoteInput } from "../config.js";
+import { formatPairingCode, loadSavedPassphrase, repairWorkspace } from "../pairing.js";
 import { deletedNotes, notesStore } from "../state.js";
 import { clearColours, syncData } from "../store.js";
 import { animateWindowScatter, animateWindowToCenter } from "../windows/animations.js";
 
-export function registerCommandIpc({ getTerminalWindow, noteManager, broadcast }) {
+export function registerCommandIpc({
+  getTerminalWindow,
+  noteManager,
+  broadcast,
+  configDir,
+  promptUserForPairing,
+}) {
   ipcMain.on("execute-custom-command", async (event, command) => {
     const terminalWin = getTerminalWindow();
     if (!terminalWin || event.sender !== terminalWin.webContents) {
@@ -158,12 +166,48 @@ export function registerCommandIpc({ getTerminalWindow, noteManager, broadcast }
           return;
         }
 
+        case "pair": {
+          const saved = loadSavedPassphrase(configDir);
+          if (!saved) {
+            event.reply("execute-custom-command-error", "Workspace is not paired yet.");
+            return;
+          }
+          const displayCode = formatPairingCode(saved);
+          noteManager.spawnAndBroadcastNote(
+            normalizeNoteInput({
+              ...command,
+              type: 1,
+              colour: command.colour || "cyan",
+              text: `LAN Workspace PIN:\n${displayCode}`,
+            }),
+          );
+          event.reply("execute-custom-command-success", "Broadcasted LAN workspace PIN.");
+          return;
+        }
+
+        case "pair reset": {
+          await repairWorkspace({
+            configDir,
+            noteManager,
+            promptUserForPairing,
+          });
+          if (!event.sender.isDestroyed()) {
+            event.reply("execute-custom-command-success", "Workspace re-paired.");
+          }
+          return;
+        }
+
         default:
           event.reply("execute-custom-command-error", `Unknown command: ${baseCommand}`);
       }
     } catch (error) {
+      if (error.message === "Terminal window closed before pairing completed") {
+        return;
+      }
       console.error("An error occurred inside the ipcMain handler:", error);
-      event.reply("execute-custom-command-error", error.message);
+      if (!event.sender.isDestroyed()) {
+        event.reply("execute-custom-command-error", error.message);
+      }
     }
   });
 }

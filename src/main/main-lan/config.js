@@ -4,7 +4,7 @@ import path from "node:path";
 
 export const INSTANCE_ID = crypto.randomUUID();
 export const UDP_PORT = 41234;
-export const MULTICAST_ADDR = "239.255.255.250";
+export const MULTICAST_ADDR = "239.255.42.99";
 export const DRAG_THROTTLE_MS = 40;
 export const TOMBSTONE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const NOTE_SIZE = 250;
