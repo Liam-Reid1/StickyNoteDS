@@ -55,10 +55,35 @@ function readDataFile() {
 
 function writeDataFile(data) {
   const filePath = getDataPath();
-  const tempPath = `${filePath}.${process.pid}.tmp`;
+  const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  const payload = JSON.stringify(data, null, 2);
+
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), "utf8");
-  fs.renameSync(tempPath, filePath);
+  fs.writeFileSync(tempPath, payload, 'utf8');
+
+  const maxRetries = 5;
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      fs.renameSync(tempPath, filePath);
+      return; // Success
+    } catch (err) {
+      if ((err.code === 'EPERM' || err.code === 'EBUSY') && attempt < maxRetries) {
+        const end = Date.now() + 20 * attempt;
+        while (Date.now() < end) {}
+        continue;
+      }
+
+      // Overwrite directly if rename still fails
+      try {
+        fs.writeFileSync(filePath, payload, 'utf8');
+      } finally {
+        if (fs.existsSync(tempPath)) {
+          fs.unlinkSync(tempPath);
+        }
+      }
+      return;
+    }
+  }
 }
 
 export function pullColours() {
@@ -95,16 +120,20 @@ export function clearColours() {
   });
 }
 
-export function syncData() {
-  pruneDeletedNotes();
-  const { data, readable } = readDataFile();
-  if (!readable) return;
+let syncTimeout = null;
 
-  writeDataFile({
-    ...data,
-    notes: Object.fromEntries(notesStore),
-    deletedNotes: Object.fromEntries(deletedNotes),
-  });
+export function syncData() {
+  clearTimeout(syncTimeout);
+  syncTimeout = setTimeout(() => {
+    pruneDeletedNotes();
+    const { data, readable } = readDataFile();
+    if (!readable) return;
+    writeDataFile({
+      ...data,
+      notes: Object.fromEntries(notesStore),
+      deletedNotes: Object.fromEntries(deletedNotes),
+    });
+  }, 250);
 }
 
 export function loadPersistedNotes() {

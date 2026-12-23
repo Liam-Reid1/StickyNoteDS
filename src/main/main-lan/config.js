@@ -8,6 +8,7 @@ export const MULTICAST_ADDR = "239.255.42.99";
 export const DRAG_THROTTLE_MS = 40;
 export const TOMBSTONE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const NOTE_SIZE = 250;
+export const MAX_NOTES = 10;
 export const MAX_NOTE_TEXT_LENGTH = 10000;
 export const MAX_CANVAS_JSON_LENGTH = 500000;
 export const MAX_IMAGE_LENGTH = 5 * 1024 * 1024;

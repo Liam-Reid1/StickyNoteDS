@@ -15,6 +15,7 @@ export const MAX_NOTE_TEXT_LENGTH = 10000;
 export const MAX_CANVAS_JSON_LENGTH = 500000;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const NOTE_SIZE = 250;
+export const MAX_NOTES = 10;
 
 dotenv.config({
   path: app.isPackaged

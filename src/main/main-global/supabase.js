@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { CLIENT_ID, MAX_IMAGE_BYTES } from "./config.js";
+import { CLIENT_ID, MAX_IMAGE_BYTES, MAX_NOTES } from "./config.js";
 
 let supabaseInstance = null;
 
@@ -94,10 +94,22 @@ export async function moveSupabase(id, x_pos, y_pos) {
 }
 
 export async function insertNote({ content, colour, type }) {
+  const supabase = getSupabase();
+
+  const { count, error: countError } = await supabase
+    .from("notes")
+    .select("*", { count: "exact", head: true });
+
+  if (countError) throw formatSupabaseError(countError);
+
+  if (count >= MAX_NOTES) {
+    throw new Error(`Note limit reached. You can only create up to ${MAX_NOTES} notes.`);
+  }
+
   const randomX = Math.floor(Math.random() * 500) + 100;
   const randomY = Math.floor(Math.random() * 500) + 100;
 
-  const { data, error } = await getSupabase().from("notes").insert([
+  const { data, error } = await supabase.from("notes").insert([
     {
       content,
       x_pos: randomX,

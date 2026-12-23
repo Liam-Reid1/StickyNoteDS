@@ -2,7 +2,7 @@ import { app, BrowserWindow } from "electron";
 import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DRAG_THROTTLE_MS, NOTE_SIZE } from "../config.js";
+import { DRAG_THROTTLE_MS, NOTE_SIZE, MAX_NOTES } from "../config.js";
 import { deletedNotes, notesStore } from "../state.js";
 import { pullColours, pushColours, syncData } from "../store.js";
 
@@ -139,6 +139,11 @@ export function createNoteManager({ broadcast }) {
   }
 
   function spawnAndBroadcastNote({ content, colour, type }) {
+    if (notesStore.size >= MAX_NOTES) {
+      console.warn(`Cannot spawn note: limit of ${MAX_NOTES} reached.`);
+      return null; 
+    }
+
     const now = Date.now();
     const newNote = {
       id: crypto.randomUUID(),
