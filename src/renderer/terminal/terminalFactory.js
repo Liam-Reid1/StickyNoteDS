@@ -23,48 +23,74 @@ export function createTerminal(containerElement, config = {}) {
   term.loadAddon(fitAddon);
   fitAddon.fit();
 
-  window.addEventListener("resize", () => {
-    fitAddon.fit();
-  });
-
   let buffer = "";
   let cursor = 0;
-  let currentPreviewLength = 0;
+  let currentPrompt = prompt;
+  let prevCursorRowOffset = 0;
 
-  term.write(prompt);
+  window.addEventListener("resize", () => {
+    fitAddon.fit();
+    render();
+  });
 
-  function clearPreview() {
-    if (currentPreviewLength > 0) {
-      term.write(" ".repeat(currentPreviewLength) + "\b".repeat(currentPreviewLength));
-      currentPreviewLength = 0;
+  function getSuggestionRemainder() {
+    if (buffer.length === 0 || suggestions.length === 0 || cursor !== buffer.length) {
+      return "";
     }
+    const match = suggestions.find((item) => item.startsWith(buffer));
+    return match && match !== buffer ? match.slice(buffer.length) : "";
   }
 
-  function suggest() {
-    if (buffer.length === 0 || suggestions.length === 0) return;
-    const match = suggestions.find((item) => item.startsWith(buffer));
-    if (match && match !== buffer) {
-      const remainder = match.slice(buffer.length);
-      currentPreviewLength = remainder.length;
-      term.write(`${translucentWhite}${remainder}${resetColor}`);
-      term.write("\b".repeat(currentPreviewLength));
+  function render(includeSuggestion = true) {
+    const cols = term.cols || 80;
+    const remainder = includeSuggestion ? getSuggestionRemainder() : "";
+
+    // Move cursor back up to the first row of the current prompt
+    let seq = "";
+    if (prevCursorRowOffset > 0) {
+      seq += `\x1b[${prevCursorRowOffset}A`;
     }
+    seq += "\r\x1b[J" + currentPrompt + buffer; // Prompt, input buffer, and suggestion
+    if (remainder.length > 0) {
+      seq += `${translucentWhite}${remainder}${resetColor}`;
+    }
+
+    const totalLength = currentPrompt.length + buffer.length + remainder.length;
+    let endRow = Math.floor(totalLength / cols);
+    let endCol = totalLength % cols;
+
+    if (totalLength > 0 && endCol === 0) {
+      seq += " \b";
+    }
+
+    // Calculate target row & column for the logical cursor
+    const targetPos = currentPrompt.length + cursor;
+    const targetRow = Math.floor(targetPos / cols);
+    const targetCol = targetPos % cols;
+
+    // Move cursor vertically to targetRow
+    const rowDiff = endRow - targetRow;
+    if (rowDiff > 0) {
+      seq += `\x1b[${rowDiff}A`;
+    } else if (rowDiff < 0) {
+      seq += `\x1b[${-rowDiff}B`;
+    }
+
+    // Move cursor horizontally to targetCol
+    seq += `\x1b[${targetCol + 1}G`;
+    term.write(seq);
+    prevCursorRowOffset = targetRow;
   }
 
   function complete() {
-    if (buffer.length === 0 || suggestions.length === 0) return;
-    const match = suggestions.find((item) => item.startsWith(buffer));
-    if (match && match !== buffer) {
-      clearPreview();
-      const remainder = match.slice(buffer.length);
-      buffer = match;
+    const remainder = getSuggestionRemainder();
+    if (remainder.length > 0) {
+      buffer += remainder;
       cursor = buffer.length;
-      term.write(remainder);
+      render(false);
       onInput(buffer);
     }
   }
-
-  let currentPrompt = prompt;
 
   function setPrompt(nextPrompt) {
     if (currentPrompt === nextPrompt) return;
@@ -73,42 +99,42 @@ export function createTerminal(containerElement, config = {}) {
   }
 
   function setBuffer(val) {
-    clearPreview();
     buffer = [...String(val ?? "")]
       .filter((ch) => allowChar(ch))
       .join("")
       .slice(0, getMaxLength());
     cursor = buffer.length;
-    term.clear();
-    term.write("\r\x1b[K" + currentPrompt + buffer);
+    render(true);
     onInput(buffer);
   }
 
   function reset() {
-    clearPreview();
     buffer = "";
     cursor = 0;
     currentPrompt = prompt;
+    prevCursorRowOffset = 0;
     term.clear();
-    term.write("\r\x1b[K" + currentPrompt);
+    render(false);
   }
+
+  // Initial draw
+  render(false);
 
   term.onData((e) => {
     switch (e) {
       case "\r": // Enter key
-        clearPreview();
+        render(false); // Clear ghost suggestion before submitting
         onInput(buffer);
         onEnter();
+        // Reset row tracking for the next line after external output/newline
+        prevCursorRowOffset = 0;
         break;
 
       case "\u007F": // Backspace
         if (cursor > 0) {
-          clearPreview();
           buffer = buffer.slice(0, cursor - 1) + buffer.slice(cursor);
           cursor--;
-          const tail = buffer.slice(cursor);
-          term.write("\b" + tail + " " + "\x1b[D".repeat(tail.length + 1));
-          suggest();
+          render(true);
           onInput(buffer);
         }
         break;
@@ -129,20 +155,20 @@ export function createTerminal(containerElement, config = {}) {
       case "\x1b[C": // Right Arrow
         if (cursor < buffer.length) {
           cursor++;
-          term.write("\x1b[C");
+          render(true);
         }
         break;
 
       case "\x1b[D": // Left Arrow
         if (cursor > 0) {
           cursor--;
-          term.write("\x1b[D");
+          render(true);
         }
         break;
 
       case "\x1b": // Esc
-        if (isPairingOpen) break;
-        container.classList.remove("expanded");
+        if (typeof isPairingOpen !== "undefined" && isPairingOpen) break;
+        containerElement.classList.remove("expanded");
         document.getElementById("terminalContainer").style.display = "none";
         break;
 
@@ -152,18 +178,13 @@ export function createTerminal(containerElement, config = {}) {
         for (const ch of e) {
           if (allowChar(ch)) {
             if (buffer.length >= limit) break;
-            if (!inserted) {
-              clearPreview();
-              inserted = true;
-            }
+            inserted = true;
             buffer = buffer.slice(0, cursor) + ch + buffer.slice(cursor);
-            const tail = buffer.slice(cursor + 1);
-            term.write(ch + tail + "\x1b[D".repeat(tail.length));
             cursor++;
           }
         }
         if (inserted) {
-          suggest();
+          render(true);
           onInput(buffer);
         }
         break;

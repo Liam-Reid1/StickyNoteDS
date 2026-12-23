@@ -135,7 +135,7 @@ async function handleGlobalEnter() {
 
 const commandTerminalInstance = createTerminal(commandTerminalEl, {
   prompt: "> ",
-  maxLength: 16,
+  maxLength: 18,
   suggestions: availableCommands,
   onInput: (val) => {
     fullCommand.command = val;
@@ -149,7 +149,7 @@ const commandTerminalInstance = createTerminal(commandTerminalEl, {
 
 const colourTerminalInstance = createTerminal(colourTerminalEl, {
   prompt: "colour? ",
-  maxLength: 11,
+  maxLength: 13,
   suggestions: availableColours,
   onInput: (val) => {
     fullCommand.colour = availableColours.includes(val) ? val : null;
@@ -162,8 +162,8 @@ const colourTerminalInstance = createTerminal(colourTerminalEl, {
 
 const textTerminalInstance = createTerminal(textTerminalEl, {
   prompt: "text? ",
-  maxLength: 113,
-  getMaxLength: () => (fullCommand.command.trim() === "pair" ? 6 : 113),
+  maxLength: 125,
+  getMaxLength: () => (fullCommand.command.trim() === "pair" ? 6 : 125),
   allowChar: (ch) =>
     fullCommand.command.trim() === "pair"
       ? ch >= "0" && ch <= "9"
