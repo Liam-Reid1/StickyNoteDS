@@ -27,7 +27,7 @@ const radioButtons = document.querySelectorAll('input[name="choice"]');
 let fullCommand = { ...defaultCommand };
 let lastCommand = "";
 
-function minimizeWindow() {
+export function minimizeWindow() {
   if (getIsPairingOpen()) return;
   container.classList.remove("expanded");
   terminalContainer.style.display = "none";

@@ -12,7 +12,11 @@ export async function handlePairSubmit(textTerminalInstance) {
 
   const res = await window.lanPairing.submit(candidate);
   if (!res.ok) {
-    textTerminalInstance.term.write(`\r\n\x1b[31m${res.error}\x1b[0m\r\npin? `);
+    const textTerminalEl = document.getElementById("textTerminal");
+    textTerminalEl.classList.add("shake");
+    textTerminalEl.addEventListener("animationend", () => {
+      textTerminalEl.classList.remove("shake");
+    }, { once: true });
     textTerminalInstance.setPrompt("pin? ");
     textTerminalInstance.setBuffer("");
     return false;

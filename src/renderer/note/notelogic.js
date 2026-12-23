@@ -18,6 +18,14 @@ const drawColour = document.querySelectorAll(".draw-colour");
 const imageColour = document.querySelectorAll(".image-colour");
 const overlay = document.getElementById("overlayWindow");
 
+function signalReadyWhenPainted() {
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      window.electronAPI.notifyReady();
+    });
+  });
+}
+
 window.electronAPI.onLoadContent((data) => {
   currentNoteId = data.id;
   colour = availableColours.has(data.colour) ? data.colour : "yellow";
@@ -30,18 +38,21 @@ window.electronAPI.onLoadContent((data) => {
   if (data.type == 1) {
     noteArea.style.display = "flex";
     noteArea.value = data.content;
+    signalReadyWhenPainted(); // Text is synchronous, paint immediately
   } else if (data.type == 2) {
     noteArea.value = null;
     document.getElementById("clearBtn").style.display = "inline-block";
     canvasContainer.style.display = "flex";
-    canvas.loadFromJSON(data.canvas_json, () => {
+    canvas.loadFromJSON(data.canvas_json, () => { // Fabric.js takes more time
       canvas.renderAll();
+      signalReadyWhenPainted();
     });
   } else if (data.type == 3) {
     noteArea.value = null;
     document.getElementById("clearBtn").style.display = "inline-block";
     imageContainer.style.display = "flex";
-    setImageData(data.content);
+    setImageData(data.content); // If setImageData loads an <img>, wait for onload/decode
+    signalReadyWhenPainted();
   }
 });
 

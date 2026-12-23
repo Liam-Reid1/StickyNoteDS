@@ -50,6 +50,7 @@ export function createNoteManager({ onMove }) {
     }
 
     win.webContents.on("did-finish-load", () => {
+      win.webContents.send("load-colour-choice", pullColours());
       win.webContents.send("load-note-content", {
         id,
         content,
@@ -57,12 +58,15 @@ export function createNoteManager({ onMove }) {
         type,
         canvas_json,
       });
-      win.webContents.send("load-colour-choice", pullColours());
     });
 
-    win.once("ready-to-show", () => {
-      win.show();
-    });
+    const showFallback = setTimeout(() => {
+      if (!win.isDestroyed() && !win.isVisible()) {
+        win.show();
+      }
+    }, 1000);
+
+    win.once("show", () => clearTimeout(showFallback));
 
     win.on("move", () => {
       activeDrags.add(id);

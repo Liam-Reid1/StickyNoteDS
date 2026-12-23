@@ -53,7 +53,7 @@ export function createNoteManager({ broadcast }) {
       pushColours(colour);
     }
 
-    win.webContents.on("did-finish-load", () => {
+    win.webContents.once("did-finish-load", () => {
       const latestNote = notesStore.get(id) || {
         id,
         content,
@@ -61,13 +61,17 @@ export function createNoteManager({ broadcast }) {
         type,
         canvas_json,
       };
-      win.webContents.send("load-note-content", latestNote);
       win.webContents.send("load-colour-choice", pullColours());
+      win.webContents.send("load-note-content", latestNote);
     });
 
-    win.once("ready-to-show", () => {
-      win.show();
-    });
+    const showFallback = setTimeout(() => {
+      if (!win.isDestroyed() && !win.isVisible()) {
+        win.show();
+      }
+    }, 1000);
+
+    win.once("show", () => clearTimeout(showFallback));
 
     win.on("move", () => {
       if (programmaticMoves.has(id)) {

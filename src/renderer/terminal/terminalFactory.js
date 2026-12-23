@@ -1,6 +1,7 @@
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { translucentWhite, resetColor } from './config';
+import { minimizeWindow } from './renderer'
 
 export function createTerminal(containerElement, config = {}) {
   const {
@@ -168,8 +169,7 @@ export function createTerminal(containerElement, config = {}) {
 
       case "\x1b": // Esc
         if (typeof isPairingOpen !== "undefined" && isPairingOpen) break;
-        containerElement.classList.remove("expanded");
-        document.getElementById("terminalContainer").style.display = "none";
+        minimizeWindow();
         break;
 
       default: { // Printable characters

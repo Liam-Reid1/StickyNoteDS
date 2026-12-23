@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   enableClickThrough: () => ipcRenderer.send('enable-click-through'),
   disableClickThrough: () => ipcRenderer.send('disable-click-through'),
 
+  notifyReady: () => ipcRenderer.send('note-ready'),
+
   onCreateNote: (data) => ipcRenderer.invoke('create-new-note', {
     content: data?.content == null ? null : String(data.content),
     colour: String(data?.colour ?? 'yellow'),

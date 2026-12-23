@@ -1,5 +1,5 @@
 import "./config.js";
-import { app, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain } from "electron";
 import { startWithPairing } from "./pairing.js";
 import { registerCommandIpc } from "./ipc/commandIpc.js";
 import { registerNoteIpc } from "./ipc/noteIpc.js";
@@ -140,4 +140,13 @@ app.on("web-contents-created", (_event, contents) => {
 
 ipcMain.on("lan-pairing:is-lan", (event) => {
   event.returnValue = true;
+});
+
+ipcMain.on('note-ready', (event) => {
+  // Automatically finds the exact note window that sent the message
+  const win = BrowserWindow.fromWebContents(event.sender);
+  
+  if (win && !win.isDestroyed() && !win.isVisible()) {
+    win.show();
+  }
 });
