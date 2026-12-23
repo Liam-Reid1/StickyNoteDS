@@ -64,6 +64,10 @@ export function registerNoteIpc({ getTerminalWindow, noteManager }) {
         }
 
         case 3: {
+          if (data.content === null || data.content === '') {
+            updateData.content = null;
+            break;
+          }
           if (typeof data.content !== "string") {
             throw new Error("Invalid image data");
           }

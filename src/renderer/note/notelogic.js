@@ -248,18 +248,28 @@ function closeOverlay() {
 // Colour Button Functions
 
 function revealColourButtons(buttonClass) {
-  buttonClass.forEach((button) => {
-    if (button.classList.contains("show")) {
-      hideColourButtons(buttonClass);
-    } else {
+  const isAlreadyShown = buttonClass[0]?.classList.contains("show");
+  if (isAlreadyShown) {
+    hideColourButtons(buttonClass);
+    return;
+  }
+  const anyVisible = Array.from(colourButtons).some((btn) =>
+    btn.classList.contains("show")
+  );
+  if (anyVisible) {
+    hideColourButtons();
+  }
+  setTimeout(() => {
+    buttonClass.forEach((button) => {
       button.classList.add("show");
       button.style.animation = "popIn 0.15s ease forwards";
-    }
-  });
+    });
+  }, anyVisible ? 150 : 0);
 }
 
 function hideColourButtons(buttonClass = colourButtons) {
   buttonClass.forEach((button) => {
+    if (!button.classList.contains("show")) return;
     button.style.animation = "popOut 0.15s ease forwards";
     setTimeout(() => {
       button.classList.remove("show");
