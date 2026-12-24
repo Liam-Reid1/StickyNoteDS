@@ -93,7 +93,8 @@ app.whenReady().then(async () => {
     );
   }
 
-  createTerminalWindow();
+  const terminalWin = createTerminalWindow();
+  terminalWin.on("closed", () => noteManager.closeAll());
   const terminalWindow = getTerminalWindow();
   const configDir = app.getPath("userData");
   const promptUserForPairing = promptTerminalWindow(terminalWindow);

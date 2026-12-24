@@ -17,7 +17,8 @@ app.whenReady().then(() => {
   registerCommandIpc({ getTerminalWindow, noteManager });
 
   initSupabaseRealtime({ noteManager });
-  createTerminalWindow();
+  const terminalWin = createTerminalWindow();
+  terminalWin.on("closed", () => noteManager.closeAll());
   callSupabase({ noteManager });
 });
 

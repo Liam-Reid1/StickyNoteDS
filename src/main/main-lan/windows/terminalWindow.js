@@ -24,6 +24,7 @@ export function createTerminalWindow() {
     alwaysOnTop: true,
     resizable: false,
     show: false,
+    icon: path.join(__dirname, '../../resources/sticky_note.ico'),
     webPreferences: {
       preload: path.join(__dirname, "../preload/terminalPreload.js"),
       nodeIntegration: false,
@@ -35,7 +36,7 @@ export function createTerminalWindow() {
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
     mainWindow.loadURL(`${process.env.ELECTRON_RENDERER_URL}/terminal/index.html`);
   } else {
-    mainWindow.loadFile(path.join(__dirname, "../../renderer/terminal/index.html"));
+    mainWindow.loadFile(path.join(__dirname, "../renderer/terminal/index.html"));
   }
 
   mainWindow.once("ready-to-show", () => {

@@ -1,7 +1,7 @@
 {
   "name": "stickynotetets",
   "version": "1.0.0",
-  "description": "",
+  "description": "Sticky Note App",
   "main": "out/main/main-global.js",
   "scripts": {
     "dev": "electron-vite dev",
@@ -10,7 +10,37 @@
     "lan": "electron-vite dev --entry out/main/main-lan.js",
     "lan:prod": "electron-vite build && electron out/main/main-lan.js",
     "test": "electron-vite build && electron tests/test.js",
-    "terminal": "electron-vite build && electron tests/terminaltest.js"
+    "terminal": "electron-vite build && electron tests/terminaltest.js",
+    "lan:build": "electron-vite build",
+    "postinstall": "electron-builder install-app-deps",
+    "dist:global": "npm run build && electron-builder --win",
+    "dist:lan": "npm run lan:build && electron-builder --win --c.extraMetadata.main=out/main/main-lan.js"
+  },
+  "build": {
+    "appId": "com.stickynotetets.app",
+    "productName": "StickyNotes",
+    "npmRebuild": false,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "**/node_modules/node-pty/**/*"
+    ],
+    "win": {
+      "icon": "resources/sticky_note.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "installerIcon": "resources/sticky_note.ico",
+      "uninstallerIcon": "resources/sticky_note.ico"
+    }
   },
   "keywords": [],
   "author": "",
@@ -20,13 +50,14 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "dotenv": "^18.0.7",
-    "electron": "^44.9.2",
     "fabric": "^5.3.0",
     "font-awesome": "^4.7.0",
     "node-pty": "^1.1.0",
     "xterm": "^5.3.0"
   },
   "devDependencies": {
+    "electron": "^44.9.2",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "vite": "^8.4.4"
   }
