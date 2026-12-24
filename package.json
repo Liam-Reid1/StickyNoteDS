@@ -33,8 +33,7 @@
     "win": {
       "icon": "resources/sticky_note.ico",
       "target": [
-        "nsis",
-        "portable"
+        "nsis"
       ]
     },
     "nsis": {

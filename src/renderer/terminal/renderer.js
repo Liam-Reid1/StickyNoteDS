@@ -7,8 +7,7 @@ import {
   availableCommands,
   availableColours,
   defaultCommand,
-  listColours,
-  printHelpNote,
+  handleHelp,
 } from './config.js';
 import { createTerminal } from './terminalFactory.js';
 import { getIsPairingOpen, handlePairSubmit, initPairingListener } from './pairing.js';
@@ -56,7 +55,7 @@ function moveFocus(currentTerm, direction) {
 }
 
 function checkCommand(currentCommand = getCommandBuffer()) {
-  const trimmed = currentCommand.trim();
+  const trimmed = currentCommand.trim().toLowerCase();
   const switchedPairMode = (trimmed === "pair") !== (lastCommand === "pair");
   lastCommand = trimmed;
 
@@ -64,6 +63,7 @@ function checkCommand(currentCommand = getCommandBuffer()) {
     textTerminalInstance.reset();
     fullCommand.text = defaultCommand.text;
   }
+  activeTextSuggestions.length = 0;
 
   typeContainer.classList.remove("visible");
   colourTerminalEl.classList.remove("visible");
@@ -88,6 +88,12 @@ function checkCommand(currentCommand = getCommandBuffer()) {
     textTerminalInstance.setBuffer(textTerminalInstance.getBuffer());
     textTerminalEl.classList.add("visible");
     textFitAddon.fit();
+  } else if (trimmed === "help") {
+    textTerminalInstance.setPrompt("with? ");
+    activeTextSuggestions.push(...availableCommands.map((c) => c.command), "note", "colour", "command");
+    textTerminalInstance.setBuffer(textTerminalInstance.getBuffer());
+    textTerminalEl.classList.add("visible");
+    textFitAddon.fit();
   }
 }
 
@@ -100,15 +106,8 @@ async function handleGlobalEnter() {
   } else {
     switch (cmd) {
       case "help":
-        fullCommand.text = "add help text here";
-        break;
-      case "help colour":
-        fullCommand.text = listColours();
-        fullCommand.colour = availableColours[Math.floor(Math.random() * availableColours.length)];
-        break;
-      case "help note":
-        fullCommand.text = printHelpNote();
-        fullCommand.colour = availableColours[Math.floor(Math.random() * availableColours.length)];
+        fullCommand.text = handleHelp(fullCommand.text);
+        fullCommand.colour = availableColours[Math.floor(Math.random() * 13)];
         break;
       case "pair":
         fullCommand.type = "1";
@@ -136,7 +135,7 @@ async function handleGlobalEnter() {
 const commandTerminalInstance = createTerminal(commandTerminalEl, {
   prompt: "> ",
   maxLength: 18,
-  suggestions: availableCommands,
+  suggestions: availableCommands.map((c) => c.command),
   onInput: (val) => {
     fullCommand.command = val;
     checkCommand(val);
@@ -152,7 +151,7 @@ const colourTerminalInstance = createTerminal(colourTerminalEl, {
   maxLength: 13,
   suggestions: availableColours,
   onInput: (val) => {
-    fullCommand.colour = availableColours.includes(val) ? val : null;
+    fullCommand.colour = availableColours.includes(val.toLowerCase()) ? val.toLowerCase() : null;
   },
   onEnter: handleGlobalEnter,
   onUp: () => moveFocus(colourTerm, -1),
@@ -160,9 +159,12 @@ const colourTerminalInstance = createTerminal(colourTerminalEl, {
   onEscape: minimizeWindow,
 });
 
+const activeTextSuggestions = [];
+
 const textTerminalInstance = createTerminal(textTerminalEl, {
   prompt: "text? ",
   maxLength: 125,
+  suggestions: activeTextSuggestions, // Holds a reference to this exact array
   getMaxLength: () => (fullCommand.command.trim() === "pair" ? 6 : 125),
   allowChar: (ch) =>
     fullCommand.command.trim() === "pair"

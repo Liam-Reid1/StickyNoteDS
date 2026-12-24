@@ -28,8 +28,6 @@ export function registerCommandIpc({
     try {
       switch (baseCommand) {
         case "help":
-        case "help colour":
-        case "help note":
         case "create":
           noteManager.spawnAndBroadcastNote(normalizeNoteInput(command));
           event.reply("execute-custom-command-success", "Note created successfully.");

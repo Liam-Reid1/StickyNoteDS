@@ -38,7 +38,7 @@ export function createTerminal(containerElement, config = {}) {
     if (buffer.length === 0 || suggestions.length === 0 || cursor !== buffer.length) {
       return "";
     }
-    const match = suggestions.find((item) => item.startsWith(buffer));
+    const match = suggestions.find((item) => item.startsWith(buffer.toLowerCase()));
     return match && match !== buffer ? match.slice(buffer.length) : "";
   }
 
