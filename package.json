@@ -1,7 +1,7 @@
 {
-  "name": "stickynotetets",
+  "name": "pssstpad",
   "version": "1.0.0",
-  "description": "Sticky Note App",
+  "description": "PssstPad - Desktop Sticky Note & Terminal Utility",
   "main": "out/main/main-global.js",
   "scripts": {
     "dev": "electron-vite dev",
@@ -12,13 +12,12 @@
     "test": "electron-vite build && electron tests/test.js",
     "terminal": "electron-vite build && electron tests/terminaltest.js",
     "lan:build": "electron-vite build",
-    "postinstall": "electron-builder install-app-deps",
-    "dist:global": "npm run build && electron-builder --win",
-    "dist:lan": "npm run lan:build && electron-builder --win --c.extraMetadata.main=out/main/main-lan.js"
+    "dist:global": "npm run build && electron-builder --win --c.appId=com.pssstpad.broadcast --c.extraMetadata.name=pssstpad-broadcast --c.productName=\"PssstPad - Broadcast\" --c.nsis.guid=8e61e2b0-4f1a-4c9a-9b1c-111111111111 --c.extraResources=.env --c.win.icon=resources/sticky_note_global.ico --c.nsis.installerIcon=resources/sticky_note_global.ico --c.nsis.uninstallerIcon=resources/sticky_note_global.ico",
+    "dist:lan": "npm run lan:build && electron-builder --win --c.extraMetadata.main=out/main/main-lan.js --c.appId=com.pssstpad.whisper --c.extraMetadata.name=pssstpad-whisper --c.productName=\"PssstPad - Whisper\" --c.nsis.guid=8e61e2b0-4f1a-4c9a-9b1c-222222222222 --c.win.icon=resources/sticky_note_lan.ico --c.nsis.installerIcon=resources/sticky_note_lan.ico --c.nsis.uninstallerIcon=resources/sticky_note_lan.ico"
   },
   "build": {
-    "appId": "com.stickynotetets.app",
-    "productName": "StickyNotes",
+    "appId": "com.pssstpad.app",
+    "productName": "PssstPad",
     "npmRebuild": false,
     "directories": {
       "output": "dist"
@@ -43,7 +42,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "dependencies": {
     "@supabase/supabase-js": "^2.117.3",
     "@xterm/addon-fit": "^0.11.0",

@@ -24,7 +24,7 @@ export function createTerminalWindow() {
     alwaysOnTop: true,
     resizable: false,
     show: false,
-    icon: path.join(__dirname, '../../resources/sticky_note.ico'),
+    icon: path.join(__dirname, '../../resources/sticky_note_global.ico'),
     webPreferences: {
       preload: path.join(__dirname, "../preload/terminalPreload.js"),
       nodeIntegration: false,
